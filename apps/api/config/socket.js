@@ -126,10 +126,11 @@ export const initSocket = (httpServer) => {
 /**
  * Get the current Socket.IO instance
  */
+const noopRoom = { emit: () => false, to: () => noopRoom, in: () => noopRoom };
+
 export const getIO = () => {
-  if (!io) {
-    throw new Error("Socket.IO not initialized — call initSocket(server) first");
-  }
+  // On Vercel there is no Socket.IO server; emits become no-ops.
+  if (!io) return noopRoom;
   return io;
 };
 

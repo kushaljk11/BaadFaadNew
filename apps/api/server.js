@@ -59,7 +59,13 @@ const __dirname = path.dirname(__filename);
 //   console.warn('Failed to set DNS result order:', e?.message || e);
 // }
 
-await connectDB();
+// Don't let a database problem crash the whole function at startup: log it
+// and keep serving, so /health responds and /health/ready shows the DB status.
+try {
+  await connectDB();
+} catch (error) {
+  console.error('Database connection failed at startup:', error?.message || error);
+}
 
 const app = express();
 const httpServer = createServer(app);
