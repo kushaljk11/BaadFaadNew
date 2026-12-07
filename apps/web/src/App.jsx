@@ -20,26 +20,44 @@ import Loader from './components/common/Loader'
 import useNetworkStatus from './hooks/useNetworkStatus'
 import { ErrorBoundary, OfflineBanner } from './components/common/primitives'
 
-const AboutUs = lazy(() => import('./pages/landing/AboutUs'))
-const Contact = lazy(() => import('./pages/landing/Contact'))
-const Home = lazy(() => import('./pages/Dashboard/Home'))
-const CreateSplit = lazy(() => import('./pages/split/CreateSplit'))
-const ScanBill = lazy(() => import('./pages/split/ScanBill'))
-const ReadyToSplit = lazy(() => import('./pages/split/ReadyToSplit'))
-const JoinedParticipants = lazy(() => import('./pages/split/JoinedParticipants'))
-const SplitBreakdown = lazy(() => import('./pages/split/SplitBreakdown'))
-const SplitCalculated = lazy(() => import('./pages/split/SplitCalculated'))
-const Settlement = lazy(() => import('./pages/group/Settelment'))
-const Nudge = lazy(() => import('./pages/group/Nudge'))
-const Group = lazy(() => import('./pages/group/Group'))
-const Login = lazy(() => import('./pages/auth/Login'))
-const JoinSession = lazy(() => import('./pages/Dashboard/JoinSession'))
-const JoinSplit = lazy(() => import('./pages/split/JoinSplit'))
-const AuthCallback = lazy(() => import('./pages/auth/AuthCallback'))
-const PaymentForm = lazy(() => import('./components/layout/Payment/paymentForm'))
-const PaymentSuccess = lazy(() => import('./components/layout/Payment/success'))
-const PaymentFailure = lazy(() => import('./components/layout/Payment/failure'))
-const NotFound = lazy(() => import('./pages/NotFound'))
+// After a deploy, a tab (or the PWA cache) still running the previous build asks
+// for page chunks whose hashed names no longer exist. Reload once to pick up the
+// new build instead of showing "Something went wrong". The timestamp guard stops
+// a reload loop if the chunk is genuinely broken.
+const RELOAD_KEY = 'baadfaad:chunk-reload-at'
+const lazyPage = (load) =>
+  lazy(() =>
+    load().catch((error) => {
+      const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0)
+      if (Date.now() - last > 10_000) {
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+        window.location.reload()
+        return new Promise(() => {}) // keep the loader up while the page reloads
+      }
+      throw error
+    })
+  )
+
+const AboutUs = lazyPage(() => import('./pages/landing/AboutUs'))
+const Contact = lazyPage(() => import('./pages/landing/Contact'))
+const Home = lazyPage(() => import('./pages/Dashboard/Home'))
+const CreateSplit = lazyPage(() => import('./pages/split/CreateSplit'))
+const ScanBill = lazyPage(() => import('./pages/split/ScanBill'))
+const ReadyToSplit = lazyPage(() => import('./pages/split/ReadyToSplit'))
+const JoinedParticipants = lazyPage(() => import('./pages/split/JoinedParticipants'))
+const SplitBreakdown = lazyPage(() => import('./pages/split/SplitBreakdown'))
+const SplitCalculated = lazyPage(() => import('./pages/split/SplitCalculated'))
+const Settlement = lazyPage(() => import('./pages/group/Settelment'))
+const Nudge = lazyPage(() => import('./pages/group/Nudge'))
+const Group = lazyPage(() => import('./pages/group/Group'))
+const Login = lazyPage(() => import('./pages/auth/Login'))
+const JoinSession = lazyPage(() => import('./pages/Dashboard/JoinSession'))
+const JoinSplit = lazyPage(() => import('./pages/split/JoinSplit'))
+const AuthCallback = lazyPage(() => import('./pages/auth/AuthCallback'))
+const PaymentForm = lazyPage(() => import('./components/layout/Payment/paymentForm'))
+const PaymentSuccess = lazyPage(() => import('./components/layout/Payment/success'))
+const PaymentFailure = lazyPage(() => import('./components/layout/Payment/failure'))
+const NotFound = lazyPage(() => import('./pages/NotFound'))
 
 const LOADER = (
   <div className="flex min-h-screen items-center justify-center bg-slate-900">
