@@ -116,8 +116,12 @@ app.get('/health/ready', async (_req, res) => {
   try {
     await getPrisma().$queryRaw`SELECT 1`;
     return res.json({ status: 'ready', database: 'ok' });
-  } catch {
-    return res.status(503).json({ status: 'not-ready', database: 'unavailable' });
+  } catch (error) {
+    // A short, secret-free reason so deploy problems can be diagnosed.
+    const reason = !process.env.DATABASE_URL
+      ? 'DATABASE_URL is not set'
+      : error?.code || error?.cause?.code || error?.name || 'unknown';
+    return res.status(503).json({ status: 'not-ready', database: 'unavailable', reason });
   }
 });
 
