@@ -13,7 +13,7 @@ import axios from "axios";
 
 const envApiUrl = import.meta.env.VITE_API_URL;
 const envBaseUrl = import.meta.env.VITE_BASE_URL;
-const DEPLOYED_BACKEND_BASE = "https://classathon-hisabsathi-baadfaad.onrender.com";
+const DEPLOYED_BACKEND_BASE = "https://api-ivory-rho-48.vercel.app";
 
 const runtimeDefaultBase = DEPLOYED_BACKEND_BASE;
 

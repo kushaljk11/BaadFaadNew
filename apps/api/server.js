@@ -68,8 +68,13 @@ app.set('query parser', 'simple');
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(requestContext);
 
+// Vercel runs this app as a serverless function: no long-lived server, so no
+// listen() and no Socket.IO (WebSockets need an always-on host).
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
 // Initialize Socket.IO
-initSocket(httpServer);
+if (!IS_VERCEL) initSocket(httpServer);
+if (IS_VERCEL) app.set('trust proxy', 1); // correct client IPs for rate limiting
 
 // Configure CORS for the frontend. `FRONTEND_URL` may be a single origin
 // or a comma-separated list of origins.
@@ -128,6 +133,9 @@ app.get('/', (req, res) => {
 
 app.use(errorHandler);
 
+export default app;
+
+if (!IS_VERCEL) {
 httpServer.listen(PORT, '0.0.0.0', () => {
   const frontend = (process.env.FRONTEND_URL || 'https://baadfaad.vercel.app').replace(/\/$/, '');
   const googleCallback = process.env.GOOGLE_CALLBACK_URL || 'not-set';
@@ -135,6 +143,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`Frontend origin: ${frontend}`);
   console.log(`Google callback URL: ${googleCallback}`);
 });
+}
 
 let shuttingDown = false;
 async function shutdown(signal) {
@@ -150,5 +159,7 @@ async function shutdown(signal) {
   });
 }
 
-process.once('SIGTERM', () => shutdown('SIGTERM'));
-process.once('SIGINT', () => shutdown('SIGINT'));
+if (!IS_VERCEL) {
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+}
