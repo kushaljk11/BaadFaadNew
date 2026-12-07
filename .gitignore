@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Secrets: never commit real env files (templates are fine)
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+dist-ssr/
+dev-dist/
+apps/api/generated/
+apps/api/uploads/
+
+# Test output
+apps/web/test-results/
+apps/web/playwright-report/
+coverage/
+
+# Logs
+*.log
+logs/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.local

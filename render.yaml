@@ -1,0 +1,69 @@
+# Render Blueprint: New > Blueprint > pick this repo. Render reads this file.
+services:
+  - type: web
+    name: baadfaad-api
+    runtime: node
+    rootDir: apps/api
+    plan: free
+    buildCommand: npm ci && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: QR_BASE_URL
+        sync: false
+      - key: WEBSITE_URL
+        sync: false
+      - key: SUCCESS_URL
+        sync: false
+      - key: FAILURE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: ESEWA_MERCHANT_ID
+        sync: false
+      - key: ESEWA_SECRET
+        sync: false
+      - key: ESEWA_PAYMENT_URL
+        sync: false
+      - key: ESEWA_PAYMENT_STATUS_CHECK_URL
+        sync: false
+      - key: KHALTI_SECRET_KEY
+        sync: false
+      - key: KHALTI_PAYMENT_URL
+        sync: false
+      - key: KHALTI_VERIFICATION_URL
+        sync: false
+      - key: MAIL_PROVIDER
+        value: mailjet
+      - key: MAIL_FROM_EMAIL
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: MAILJET_API_KEY
+        sync: false
+      - key: MAILJET_SECRET_KEY
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false

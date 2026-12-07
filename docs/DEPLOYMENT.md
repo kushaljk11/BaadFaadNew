@@ -1,0 +1,102 @@
+# Deployment
+
+Neon (database) → Render (API) → Vercel (web). Do them in this order.
+
+## 1. Neon
+
+1. Create a project at https://neon.tech (region close to your Render region).
+2. On the dashboard, **Connect** shows two connection strings:
+   - **Pooled** (host contains `-pooler`) → `DATABASE_URL` (the running app)
+   - **Direct** (toggle "Connection pooling" off) → `DIRECT_URL` (migrations)
+
+The tables are created automatically by the Render build (`prisma migrate deploy`).
+
+## 2. Render (API)
+
+**Option A, Blueprint:** Render → **New → Blueprint** → pick this repo. It reads `render.yaml`, creates `baadfaad-api` with the right root directory and commands, generates `JWT_SECRET`, and asks you for the other values.
+
+**Option B, manual web service:**
+
+| Setting | Value |
+|---|---|
+| Root Directory | `apps/api` |
+| Build Command | `npm ci && npx prisma migrate deploy` |
+| Start Command | `npm start` |
+| Health Check Path | `/health` |
+
+Environment variables (Environment → Add from .env). Replace `<api>` with your Render URL (e.g. `https://baadfaad-api.onrender.com`) and `<web>` with your Vercel URL:
+
+```env
+NODE_ENV=production
+NODE_VERSION=22
+DATABASE_URL=<Neon pooled connection string>
+DIRECT_URL=<Neon direct connection string>
+JWT_SECRET=<long random string>
+
+FRONTEND_URL=<web>
+QR_BASE_URL=<web>
+WEBSITE_URL=<web>
+SUCCESS_URL=<web>/payment-success
+FAILURE_URL=<web>/payment-failure
+
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_CALLBACK_URL=<api>/api/auth/google/callback
+GOOGLE_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+
+ESEWA_MERCHANT_ID=EPAYTEST
+ESEWA_SECRET=8gBm/:&EnhH.1/q
+ESEWA_PAYMENT_URL=https://rc-epay.esewa.com.np/api/epay/main/v2/form
+ESEWA_PAYMENT_STATUS_CHECK_URL=https://rc.esewa.com.np/api/epay/transaction/status/
+
+KHALTI_SECRET_KEY=
+KHALTI_PAYMENT_URL=https://a.khalti.com/api/v2/epayment/initiate/
+KHALTI_VERIFICATION_URL=https://a.khalti.com/api/v2/epayment/lookup/
+
+MAIL_PROVIDER=mailjet
+MAIL_FROM_EMAIL=
+CONTACT_EMAIL=
+MAILJET_API_KEY=
+MAILJET_SECRET_KEY=
+EMAIL_USER=
+EMAIL_PASS=
+```
+
+Notes
+- `FRONTEND_URL` is a strict allow-list in production (REST and Socket.IO). Add more origins comma-separated, e.g. Vercel preview URLs.
+- Add `<api>/api/auth/google/callback` to the OAuth client's **Authorized redirect URIs** in Google Cloud Console, and `<web>` to **Authorized JavaScript origins**.
+- The eSewa values above are eSewa's public sandbox. Switch to live URLs and merchant credentials for real payments.
+- Free Render instances sleep when idle; the first request after a pause takes ~30–60 s.
+
+Check: open `<api>/health` → `{"status":"ok"}`.
+
+## 3. Vercel (web)
+
+New Project → import this repo:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `apps/web` |
+| Framework Preset | Vite |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+
+Environment variables:
+
+```env
+VITE_API_URL=<api>/api
+VITE_BASE_URL=<api>
+VITE_ENABLE_TAWK=true
+```
+
+`vercel.json` already rewrites all routes to `index.html` for client-side routing.
+
+## 4. After the first deploy
+
+If the Vercel URL is different from what you put in Render's `FRONTEND_URL`, `QR_BASE_URL`, `WEBSITE_URL`, `SUCCESS_URL` and `FAILURE_URL`, update those and redeploy the API.
+
+## Database notes
+
+- New migrations: change `apps/api/prisma/schema.prisma`, run `npx prisma migrate dev --name <change>` locally, commit the new folder in `prisma/migrations`. Render applies it on the next deploy.
+- The initial migrations also create foreign keys from `Split`, `Group` and `Receipt` `createdBy` to `User`, which `schema.prisma` does not declare. When you create a new migration, remove any `DROP CONSTRAINT ..._createdBy_fkey` lines Prisma adds unless you intend to drop them.
