@@ -16,11 +16,11 @@ BigInt.prototype.toJSON = function () {
   return this.toString();
 };
 
+import './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
-import dotenv from 'dotenv';
 import dns from 'node:dns';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -49,27 +49,7 @@ import { getPrisma } from './config/prisma.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const envCandidates = [
-  process.env.BACKEND_ENV_PATH,
-  path.join(__dirname, '.env'),
-  path.join(__dirname, '..', '.env'),
-  path.join(__dirname, '..', '..', '.env'),
-  path.join(__dirname, '..', '..', '..', '.env'),
-  path.join(process.cwd(), '.env'),
-].filter(Boolean);
-
-let envLoaded = false;
-for (const envPath of envCandidates) {
-  const result = dotenv.config({ path: envPath });
-  if (!result.error) {
-    envLoaded = true;
-    break;
-  }
-}
-
-if (!envLoaded) {
-  dotenv.config();
-}
+// Environment files are loaded by ./config/env.js (imported first above).
 
 // // Render instances may not have reliable IPv6 egress to SMTP providers.
 // // Prefer IPv4 for outbound DNS resolution (e.g., smtp.gmail.com).

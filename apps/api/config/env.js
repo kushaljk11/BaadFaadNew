@@ -1,0 +1,33 @@
+// Loads environment files once, before anything reads process.env.
+// Import this first (ES module imports run before the importing file's body).
+//
+// Earlier files win, and real environment variables (Render, CI) always win,
+// because dotenv never overrides a variable that is already set:
+//   1. BACKEND_ENV_PATH, if given
+//   2. apps/api/.env.local, apps/api/.env
+//   3. <repo root>/.env.local   <- written by `neon env pull` / `neon deploy`
+//   4. <repo root>/.env
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const apiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = path.resolve(apiDir, '..', '..');
+
+const candidates = [
+  process.env.BACKEND_ENV_PATH,
+  path.join(apiDir, '.env.local'),
+  path.join(apiDir, '.env'),
+  path.join(repoRoot, '.env.local'),
+  path.join(repoRoot, '.env'),
+].filter(Boolean);
+
+for (const file of candidates) {
+  dotenv.config({ path: file, quiet: true });
+}
+
+// Neon names its direct (non-pooled) connection string DATABASE_URL_UNPOOLED;
+// this app has historically called it DIRECT_URL. Accept either.
+if (!process.env.DIRECT_URL && process.env.DATABASE_URL_UNPOOLED) {
+  process.env.DIRECT_URL = process.env.DATABASE_URL_UNPOOLED;
+}
