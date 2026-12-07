@@ -29,6 +29,7 @@ import { ConnectionPill, SkeletonCard } from "../../components/common/primitives
 import LoadingButton from "../../components/common/LoadingButton";
 import { queryParam, buildPath } from "../../utills/helper";
 import toast from "react-hot-toast";
+import QRCode from "qrcode";
 
 export default function ReadyToSplit() {
   const navigate = useNavigate();
@@ -147,8 +148,27 @@ export default function ReadyToSplit() {
     );
   };
 
+  // Draw the QR in the browser from the same link "Copy link" shares, so it
+  // always points at the site the host is using. The server-made QR bakes in
+  // the API's QR_BASE_URL at creation time (it showed localhost in production),
+  // so it is only a fallback when the page has no invite token to build from.
+  const joinLink = inviteToken ? getJoinLink() : null;
+  const [localQr, setLocalQr] = useState(null);
+  useEffect(() => {
+    if (!joinLink) {
+      setLocalQr(null);
+      return undefined;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(joinLink, { errorCorrectionLevel: "M", margin: 1, width: 300 })
+      .then((url) => { if (!cancelled) setLocalQr(url); })
+      .catch((err) => console.warn("QR generation failed", err));
+    return () => { cancelled = true; };
+  }, [joinLink]);
+
   const qrCodeImage =
-    groupId || type === "group" ? group?.qrCode || session?.qrCode : session?.qrCode;
+    localQr ||
+    (groupId || type === "group" ? group?.qrCode || session?.qrCode : session?.qrCode);
 
   const participantCount = (type === "group" && group?.members ? group.members.length : session?.participants?.length) || 0;
 

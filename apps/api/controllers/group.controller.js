@@ -14,9 +14,8 @@ import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 import { createInvitationToken } from '../utils/invitation.js';
 import { getPrisma } from '../config/prisma.js';
 
-const QR_BASE_URL = process.env.QR_BASE_URL
-  || (process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',')[0].trim() : '')
-  || 'https://baadfaad.vercel.app';
+import { webBaseUrl } from '../utils/publicUrl.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COVERS = [
   'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=400&h=200&fit=crop',
@@ -57,7 +56,7 @@ export const createGroup = async (req, res) => {
       }
     }
     const invitation = createInvitationToken();
-    const joinUrl = `${QR_BASE_URL.replace(/\/$/, '')}/group/join?groupId=${id}&splitId=${splitId || ''}&invite=${invitation.token}`;
+    const joinUrl = `${webBaseUrl()}/group/join?groupId=${id}&splitId=${splitId || ''}&invite=${invitation.token}`;
     const qrCode = await QRCode.toDataURL(joinUrl, { errorCorrectionLevel: 'M', type: 'image/png', margin: 1, width: 300 });
     const group = await createGroupRecord({
       id,

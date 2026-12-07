@@ -12,7 +12,8 @@ import {
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 import { createInvitationToken } from '../utils/invitation.js';
 
-const QR_BASE_URL = process.env.QR_BASE_URL || 'https://baadfaad.vercel.app';
+import { webBaseUrl } from '../utils/publicUrl.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validUuid = (value) => UUID.test(String(value ?? ''));
 
@@ -23,7 +24,7 @@ export const createSession = async (req, res) => {
     if (!name || !validUuid(splitId)) return res.status(400).json({ message: 'Valid name and splitId are required' });
     const id = randomUUID();
     const invitation = createInvitationToken();
-    const joinUrl = `${QR_BASE_URL.replace(/\/$/, '')}/session/join?splitId=${splitId}&sessionId=${id}&invite=${invitation.token}`;
+    const joinUrl = `${webBaseUrl()}/session/join?splitId=${splitId}&sessionId=${id}&invite=${invitation.token}`;
     const qrCode = await QRCode.toDataURL(joinUrl, { errorCorrectionLevel: 'M', type: 'image/png', margin: 1, width: 300 });
     const durationHours = Math.min(168, Math.max(1, Number(process.env.SESSION_DURATION_HOURS) || 24));
     const result = await createSessionForSplit({
