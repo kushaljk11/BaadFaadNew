@@ -6,7 +6,7 @@
  *              Accepts an optional `className` prop for sizing and color overrides.
  *
  * @param {Object} props
- * @param {string} [props.className] - Additional Tailwind/CSS classes (e.g. "size-10 animate-spin text-emerald-400")
+ * @param {string} [props.className] - Additional Tailwind/CSS classes (e.g. "size-10 animate-spin text-leaf")
  * @returns {JSX.Element} Animated SVG spinner
  *
  * @module components/common/Loader
@@ -14,7 +14,7 @@
 export default function Loader({ className = "" }) {
   return (
     <svg
-      className={`text-gray-500 ${className}`}
+      className={`text-muted ${className}`}
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
       viewBox="0 0 24 24"

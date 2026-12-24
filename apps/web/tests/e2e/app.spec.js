@@ -53,7 +53,7 @@ test('authenticated dashboard renders API data and is mobile-safe', async ({ pag
   }));
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: 'Start New Split' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to do?' })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await assertNoSeriousAccessibilityViolations(page);
 });
@@ -80,10 +80,10 @@ test('manual split creation reaches the real waiting-room route', async ({ page 
     body: JSON.stringify({ _id: 'session-1', name: 'Dinner at Thamel', participants: [] }),
   }));
   await page.goto('/split/create');
-  await page.getByLabel('Split Name').fill('Dinner at Thamel');
-  await page.getByRole('button', { name: 'Share QR and Scan Bills' }).click();
+  await page.getByLabel('What is it for?').fill('Dinner at Thamel');
+  await page.getByRole('button', { name: 'Next: invite friends' }).click();
   await expect(page).toHaveURL(/\/split\/ready\?splitId=split-1&sessionId=session-1&type=session/);
-  await expect(page.getByRole('heading', { name: 'Ready to Split!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Invite your friends' })).toBeVisible();
 });
 
 test('payment success displays only the server-verified amount', async ({ page }) => {
@@ -101,7 +101,7 @@ test('payment success displays only the server-verified amount', async ({ page }
   });
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/payment-success?purchase_order_id=payment-1&pidx=test-pidx&amount=999999');
-  await expect(page.getByRole('heading', { name: 'Payment Successful!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Payment done' })).toBeVisible();
   await expect(page.locator('.transaction-details')).toContainText('NPR 12.34');
   await expect(page.locator('.transaction-details')).not.toContainText('999999');
   await expect(page.locator('.transaction-details')).toContainText('Khalti');
@@ -131,7 +131,7 @@ test('group settlement renders normalized balances on mobile', async ({ page }) 
   }));
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/group/group-1/settlement');
-  await expect(page.getByRole('heading', { name: 'Settlement Summary' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Who pays who' })).toBeVisible();
   await expect(page.locator('body')).toContainText('Weekend Trip');
   await expect(page.locator('body')).toContainText('Guest');
   await assertNoHorizontalOverflow(page);
@@ -150,7 +150,7 @@ test('payment failure state preserves the transaction reference', async ({ page 
   }));
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/payment-failure?purchase_order_id=failed-payment-1');
-  await expect(page.getByRole('heading', { name: 'Payment Failed!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The payment did not work' })).toBeVisible();
   await expect(page.locator('.failure-details')).toContainText('failed-payment-1');
   await assertNoHorizontalOverflow(page);
 });
@@ -176,9 +176,9 @@ test('guest can join a shared session and reach its lobby', async ({ page }) => 
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/session/join?splitId=split-guest&sessionId=session-guest&type=session&invite=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO12');
   await page.getByLabel('Your name').fill('Alex Guest');
-  await page.getByRole('button', { name: 'Join as guest' }).click();
+  await page.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(page).toHaveURL(/\/split\/joined\?splitId=split-guest&sessionId=session-guest&type=session/);
-  await expect(page.getByRole('heading', { name: 'Everyone In?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Is everyone here?' })).toBeVisible();
   await expect(page.getByRole('main').getByText('You', { exact: true })).toBeVisible();
   await assertNoSeriousAccessibilityViolations(page);
   await assertNoHorizontalOverflow(page);
@@ -213,15 +213,15 @@ test('host can enter a manual receipt and continue to breakdown', async ({ page 
   });
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/split/scan?splitId=split-scan&sessionId=session-scan&type=session');
-  await page.getByLabel('Item Name').fill('Momo');
-  await page.getByLabel('Assign To').selectOption(['guest-1']);
-  await page.getByLabel('Quantity').fill('2');
-  await page.getByLabel('Price (NPR)').fill('250');
-  await page.getByRole('button', { name: 'Add item' }).click();
+  await page.getByLabel('What was it?').fill('Momo');
+  await page.getByRole('group', { name: 'Who had it?' }).getByRole('button', { name: 'Guest' }).click();
+  await page.getByLabel('How many?').fill('2');
+  await page.getByLabel(/Price of one/).fill('250');
+  await page.getByRole('button', { name: 'Add to the bill' }).click();
   await expect(page.getByText('2x Momo').first()).toBeVisible();
   await assertNoSeriousAccessibilityViolations(page);
   await assertNoHorizontalOverflow(page);
-  await page.getByRole('button', { name: 'Calculate Split' }).click();
+  await page.getByRole('button', { name: 'Next: share it' }).click();
   await expect(page).toHaveURL(/\/split\/breakdown\?splitId=split-scan&sessionId=session-scan&type=session/);
 });
 
@@ -252,8 +252,8 @@ test('host can upload a receipt and review mocked scan results', async ({ page }
   await page.goto('/split/scan?splitId=split-ocr&sessionId=session-ocr&type=session');
   await page.locator('#fileUpload').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('test-image') });
   await expect(page.getByText('2x Dal Bhat')).toBeVisible();
-  await expect(page.locator('body')).toContainText('NPR600.00');
-  await expect(page.getByRole('button', { name: 'Calculate Split' })).toBeVisible();
+  await expect(page.locator('body')).toContainText('रु\u00a0600');
+  await expect(page.getByRole('button', { name: 'Next: share it' })).toBeVisible();
   await assertNoSeriousAccessibilityViolations(page);
   await assertNoHorizontalOverflow(page);
 });
@@ -283,15 +283,15 @@ test('nudge page renders member balances at 320px without overflow and is access
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/group/group-nudge/nudge');
   // Check page renders correctly
-  await expect(page.getByRole('heading', { name: 'Awkwardness Shield' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Settlement Status' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Remind people to pay' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Still to pay' })).toBeVisible();
   // Verify NPR currency format is used
   await expect(page.locator('body')).not.toContainText('Rs.', { timeout: 3000 });
   // Verify accessible nudge button exists for pending members
-  const nudgeBtn = page.getByRole('button', { name: /Send nudge to Alice/i });
+  const nudgeBtn = page.getByRole('button', { name: /Send reminder to Alice/i });
   await expect(nudgeBtn).toBeVisible();
-  // Verify the "Nudge All Pending" button has an accessible label
-  await expect(page.getByRole('button', { name: /Send payment reminder to all pending members/i })).toBeVisible();
+  // Verify the "Remind everyone" button has an accessible label
+  await expect(page.getByRole('button', { name: /Send reminder to everyone who has not paid/i })).toBeVisible();
   // No horizontal overflow at 320px
   await assertNoHorizontalOverflow(page);
   // No serious accessibility violations
@@ -342,12 +342,12 @@ test('receipt discounts, corrections and item assignments reach the breakdown', 
   await page.locator('#fileUpload').setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('x') });
   await expect(page.getByText('Discount')).toBeVisible();
   await page.getByRole('button', { name: 'Remove 1x Misread' }).click();
-  await page.getByLabel('Item Name').fill('Coke');
-  await page.getByLabel('Assign To').selectOption('guest-1');
-  await page.getByLabel('Price (NPR)').fill('100');
-  await page.getByRole('button', { name: 'Add item' }).click();
+  await page.getByLabel('What was it?').fill('Coke');
+  await page.getByRole('group', { name: 'Who had it?' }).getByRole('button', { name: 'Guest' }).click();
+  await page.getByLabel(/Price of one/).fill('100');
+  await page.getByRole('button', { name: 'Add to the bill' }).click();
   await assertNoSeriousAccessibilityViolations(page);
-  await page.getByRole('button', { name: 'Calculate Split' }).click();
+  await page.getByRole('button', { name: 'Next: share it' }).click();
   await expect(page).toHaveURL(/\/split\/breakdown/);
   // 600 + 100 less the Rs 100 discount
   expect(saved.totalAmount).toBe(600);
@@ -366,8 +366,8 @@ test('a waiting guest follows the host without live updates', async ({ page }) =
   await page.goto('/split/joined?splitId=split-w&sessionId=s-1&type=session');
   // Same name as the host, but only one row is "You" and it is not the host.
   await expect(page.getByRole('main').getByText('You', { exact: true })).toHaveCount(1);
-  await expect(page.getByText('Waiting for host...')).toBeVisible();
-  await expect(page.getByText('Auto-refresh')).toBeVisible();
+  await expect(page.getByText('Your friend is adding the bill. Please wait.')).toBeVisible();
+  await expect(page.getByText('Updates by itself')).toBeVisible();
   total = 500;
   await expect(page).toHaveURL(/\/split\/breakdown\?splitId=split-w/, { timeout: 12000 });
 });
@@ -390,7 +390,129 @@ test('eSewa checkout submits the signed form from the browser', async ({ page })
 test('a failed guest login tells the visitor', async ({ page }) => {
   await page.route('**/api/auth/continue', (route) => route.fulfill(json({ message: 'Server is busy' }, 503)));
   await page.goto('/login');
-  await page.getByLabel('Full Name').fill('Asha');
+  await page.getByLabel('Your name').fill('Asha');
   await page.getByRole('button', { name: /continue/i }).last().click();
   await expect(page.getByRole('alert')).toHaveText('Server is busy');
+});
+
+test('landing demo splits the bill between the friends who are there', async ({ page }) => {
+  await page.goto('/');
+  const friends = page.getByRole('group', { name: 'Who was at dinner' });
+  await expect(page.getByText('5 people pay रु\u00a0850 each')).toBeAttached();
+  await friends.getByRole('button', { name: 'Regan' }).click();
+  await expect(page.getByText('4 people pay रु\u00a01,062.50 each')).toBeAttached();
+});
+
+test('home says who to pay and who will pay, and bigger text is remembered', async ({ page }) => {
+  await signIn(page);
+  const split = (id, settlement) => ({ _id: id, name: id, totalAmount: 900, settlement, breakdown: [
+    { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host' }, { _id: 'row-2', name: 'Asha Rai' },
+  ] });
+  await page.route('**/api/splits**', (route) => route.fulfill(json({ splits: [
+    split('Dinner', [{ fromParticipantId: 'row-1', fromName: 'Host', toParticipantId: 'row-2', toName: 'Asha Rai', remainingAmount: 300, paidAmount: 0 }]),
+    split('Taxi', [{ fromParticipantId: 'row-2', fromName: 'Asha Rai', toParticipantId: 'row-1', toName: 'Host', remainingAmount: 120, paidAmount: 0 }]),
+  ] })));
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/dashboard');
+  const money = page.getByRole('region', { name: 'Your money' });
+  await expect(money).toContainText('You need to payरु\u00a0300to Asha');
+  await expect(money).toContainText('You will getरु\u00a0120from Asha');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Bigger text' }).click();
+  await assertNoSeriousAccessibilityViolations(page);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-text', 'big');
+  await expect(money).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});
+
+test('home offers a retry when bills cannot be loaded', async ({ page }) => {
+  await signIn(page);
+  let fail = true;
+  await page.route('**/api/splits**', (route) => route.fulfill(fail ? json({ message: 'down' }, 500) : json({ splits: [] })));
+  await page.goto('/dashboard');
+  await expect(page.getByText('We could not load your bills.')).toBeVisible();
+  await expect(page.getByText('You owe nobody')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('No bills yet')).toBeVisible();
+});
+
+test('one tap saves who paid, and a failed save goes back to the saved payer', async ({ page }) => {
+  await signIn(page);
+  let payer = 'row-1';
+  let fail = false;
+  let sent = null;
+  await page.route('**/api/splits/split-p', (route) => route.fulfill(json({ split: {
+    _id: 'split-p', createdBy: 'host-1', splitType: 'equal', status: 'calculated', totalAmount: 600, settlement: [],
+    breakdown: [
+      { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', shareAmount: 300, paidAmount: payer === 'row-1' ? 600 : 0 },
+      { _id: 'row-2', name: 'Asha', shareAmount: 300, paidAmount: payer === 'row-2' ? 600 : 0 },
+    ],
+  } })));
+  await page.route('**/api/splits/split-p/contributions', async (route) => {
+    if (fail) return route.fulfill(json({ message: 'Server is busy' }, 503));
+    sent = route.request().postDataJSON().contributions;
+    payer = 'row-2';
+    await route.fulfill(json({ split: { _id: 'split-p' } }));
+  });
+  await page.goto('/split/breakdown?splitId=split-p&type=session');
+  const who = page.getByRole('group', { name: 'Who paid the whole bill' });
+  await expect(who.getByRole('button', { name: 'Host' })).toHaveAttribute('aria-pressed', 'true');
+  await who.getByRole('button', { name: 'Asha' }).click();
+  await expect(page.getByText('Saved who paid')).toBeVisible();
+  expect(sent).toEqual([{ participantId: 'row-1', amount: 0 }, { participantId: 'row-2', amount: 600 }]);
+  await expect(who.getByRole('button', { name: 'Asha' })).toHaveAttribute('aria-pressed', 'true');
+  fail = true;
+  await who.getByRole('button', { name: 'Host' }).click();
+  await expect(page.getByText('Server is busy')).toBeVisible();
+  await expect(who.getByRole('button', { name: 'Asha' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(who.getByRole('button', { name: 'Host' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('money received is recorded from the group page', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/groups/g-1', (route) => route.fulfill(json({ data: { id: 'g-1', name: 'Flat', splitId: 'split-g', createdBy: 'host-1' } })));
+  await page.route('**/api/splits/split-g**', (route) => route.fulfill(json({ split: {
+    _id: 'split-g', createdBy: 'host-1', totalAmount: 600,
+    breakdown: [
+      { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', shareAmount: 300, paidAmount: 600 },
+      { _id: 'row-2', name: 'Asha', shareAmount: 300, paidAmount: 0 },
+    ],
+    settlement: [{ fromParticipantId: 'row-2', fromName: 'Asha', toParticipantId: 'row-1', toName: 'Host', amount: 300, dueAmount: 300, paidAmount: 0, remainingAmount: 300, status: 'UNPAID' }],
+  } })));
+  let sent = null;
+  await page.route(/\/api\/.*(payment|settle)/i, async (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill(json({ payments: [] }));
+    sent = route.request().postDataJSON();
+    await route.fulfill(json({ success: true }, 201));
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/group/g-1/settlement');
+  await page.getByRole('button', { name: 'I got the money' }).click();
+  const dialog = page.getByRole('dialog', { name: 'How much was paid?' });
+  await dialog.getByRole('button', { name: 'Bank' }).click();
+  await assertNoSeriousAccessibilityViolations(page);
+  await dialog.getByRole('button', { name: /^Yes, / }).click();
+  await expect(page.getByText('Payment saved')).toBeVisible();
+  expect(sent).toMatchObject({ amount: 300, method: 'MANUAL' });
+});
+
+test('finishing a bill asks first', async ({ page }) => {
+  await signIn(page);
+  let writes = 0;
+  await page.route('**/api/splits/split-f**', (route) => {
+    if (route.request().method() !== 'GET') writes += 1;
+    return route.fulfill(json({ split: {
+      _id: 'split-f', createdBy: 'host-1', status: 'calculated', totalAmount: 600, settlement: [],
+      breakdown: [{ _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', shareAmount: 600, paidAmount: 600 }],
+    } }));
+  });
+  await page.goto('/split/calculated?splitId=split-f&type=session');
+  await page.getByRole('button', { name: 'Finish this bill' }).click();
+  await page.getByRole('button', { name: 'Not yet' }).click();
+  expect(writes).toBe(0);
+  await page.getByRole('button', { name: 'Finish this bill' }).click();
+  await page.getByRole('button', { name: 'Yes, finish it' }).click();
+  await expect.poll(() => writes).toBe(1);
 });

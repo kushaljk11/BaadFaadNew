@@ -1,63 +1,32 @@
 /**
- * @fileoverview Dashboard Shell Layout
- * @description Mobile-first shell wrapping all authenticated app pages.
- *              - Desktop (>= 768px): Fixed TopBar + Fixed Left SideBar.
- *              - Mobile (< 768px): Compact TopBar + Sticky BottomNav + Native MoreSheet.
- *              - Subflows: Hides BottomNav to give maximum focus and screen real estate
- *                for sticky bottom CTAs and numeric inputs.
- *
+ * @fileoverview Layout for every signed-in screen: top bar, desktop side menu,
+ *               mobile bottom tabs and one centred reading column.
  * @module components/layout/Dashboard/DashboardShell
+ *
+ * @param {string} [backTo] - Shows a "Back" button that goes to this path.
+ * @param {() => void} [onBack] - Overrides what "Back" does.
+ * @param {boolean} [hideBottomNav] - For step-by-step screens with their own ActionBar.
  */
-
-import React, { useState } from "react";
+import { useState } from "react";
 import SideBar from "./SideBar";
 import TopBar from "./TopBar";
 import BottomNav from "./BottomNav";
 import MoreSheet from "./MoreSheet";
 
-export default function DashboardShell({
-  children,
-  title,
-  backTo,
-  onBack,
-  hideBottomNav = false,
-  mainClassName = "",
-  disableSidebarInteraction = false,
-}) {
-  const [isMoreSheetOpen, setIsMoreSheetOpen] = useState(false);
+export default function DashboardShell({ children, backTo, onBack, hideBottomNav = false }) {
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-zinc-50 overflow-x-hidden w-full text-slate-900 flex flex-col">
-      {/* Mobile & Desktop Top Bar */}
-      <TopBar
-        title={title}
-        backTo={backTo}
-        onBack={onBack}
-        onOpenMore={() => setIsMoreSheetOpen(true)}
-      />
+    <div className="min-h-screen w-full overflow-x-hidden bg-page text-ink">
+      <TopBar backTo={backTo} onBack={onBack} onOpenMore={() => setMenuOpen(true)} />
+      <SideBar />
+      {menuOpen && <MoreSheet onClose={() => setMenuOpen(false)} />}
 
-      {/* Desktop Left Sidebar (hidden on mobile) */}
-      <SideBar disableInteraction={disableSidebarInteraction} />
-
-      {/* Mobile More / Profile Bottom Sheet */}
-      <MoreSheet
-        isOpen={isMoreSheetOpen}
-        onClose={() => setIsMoreSheetOpen(false)}
-      />
-
-      {/* Main Content Area */}
-      <main
-        className={`pt-14 md:pl-58 min-h-screen overflow-x-hidden flex-1 ${
-          hideBottomNav ? "pb-8" : "pb-20 md:pb-8"
-        } ${mainClassName}`}
-      >
-        {children}
+      <main className={`pt-16 md:pl-64 ${hideBottomNav ? "pb-8" : "pb-28 md:pb-12"}`}>
+        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6 sm:py-8">{children}</div>
       </main>
 
-      {/* Mobile Bottom Navigation (hidden in focused subflows and on desktop) */}
-      {!hideBottomNav && (
-        <BottomNav onOpenMore={() => setIsMoreSheetOpen(true)} />
-      )}
+      {!hideBottomNav && <BottomNav onOpenMore={() => setMenuOpen(true)} menuOpen={menuOpen} />}
     </div>
   );
 }

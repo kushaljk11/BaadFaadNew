@@ -1,40 +1,34 @@
 /**
- * @fileoverview Split Breakdown Page
- * @description Master split breakdown and settlement management screen.
- *              Key Features:
- *              - Real-time split method switcher (Equal, Percentage, Custom)
- *              - Live calculation feedback powered by calculationEngine.js
- *              - Exact paisa remainder reconciliation
- *              - Clear financial metrics: Total Bill, Collected, Remaining Due
- *              - Inline payment tracking for hosts with StatusBadge
- *              - Canonical रु currency formatting via formatNPR
- *              - Double-submission protected notification and navigation
- *
+ * @fileoverview Step 4 of splitting a bill: who paid at the shop, how to share
+ *               it, and what each person's share is. The person who made the
+ *               split can change it until it is finished.
  * @module pages/split/SplitBreakdown
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  FaWallet,
-  FaArrowRight,
   FaBalanceScale,
   FaPercentage,
   FaEdit,
   FaListUl,
+  FaReceipt,
   FaRegPaperPlane,
 } from "react-icons/fa";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import api from "../../config/config";
-import toast, { Toaster } from "react-hot-toast";
+import toast from "react-hot-toast";
 import useSessionSocket, { emitHostNavigate, useSplitEvents } from "../../hooks/useSessionSocket";
 import { formatNPR } from "../../utills/formatNPR";
 import {
-  StatusBadge,
   ConnectionPill,
+  EmptyState,
+  ErrorBanner,
+  SkeletonCard,
 } from "../../components/common/primitives";
 import LoadingButton from "../../components/common/LoadingButton";
+import PersonToggle from "../../components/common/PersonToggle";
+import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
 import ContributionManager from "../../components/split/ContributionManager";
 import { queryParam, buildPath } from "../../utills/helper";
 import {
@@ -44,25 +38,22 @@ import {
   calculateItemSplit,
 } from "../../utills/calculationEngine";
 
-const AVATAR_PALETTE = [
-  "bg-emerald-100 text-emerald-800 border-emerald-300",
-  "bg-blue-100 text-blue-800 border-blue-300",
-  "bg-purple-100 text-purple-800 border-purple-300",
-  "bg-amber-100 text-amber-800 border-amber-300",
-  "bg-rose-100 text-rose-800 border-rose-300",
-  "bg-teal-100 text-teal-800 border-teal-300",
+const METHODS = [
+  { id: "equal", icon: FaBalanceScale, title: "Everyone pays the same", hint: "The easiest way" },
+  { id: "item_based", icon: FaListUl, title: "Pay for what you ate", hint: "Tap who had each item" },
+  { id: "custom", icon: FaEdit, title: "Type the amounts", hint: "You decide each share" },
+  { id: "percentage", icon: FaPercentage, title: "By percent", hint: "For example 60% and 40%" },
 ];
-
-const STATUS_OPTIONS = ["unpaid", "partial", "paid"];
 
 export default function SplitBreakdown() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [split, setSplit] = useState(null);
   const [groupMembers, setGroupMembers] = useState([]);
   const [notifying, setNotifying] = useState(false);
   const [settlingId, setSettlingId] = useState(null);
+  const [confirmRow, setConfirmRow] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Dynamic split method controls
   const [activeMethod, setActiveMethod] = useState("equal");
@@ -98,6 +89,7 @@ export default function SplitBreakdown() {
         });
         const latestSplit = splitRes.data.split;
         setSplit(latestSplit);
+        setLoadFailed(false);
         if (latestSplit.splitType && !methodDirtyRef.current) {
           // Method picked at creation time (applied once the bill total exists).
           let preferred = null;
@@ -113,7 +105,8 @@ export default function SplitBreakdown() {
         return latestSplit;
       }
     } catch {
-      toast.error("Failed to load split data", { id: "load-split" });
+      setLoadFailed(true);
+      toast.error("We could not load this bill", { id: "load-split" });
     }
     return null;
   }, [splitId]);
@@ -325,26 +318,15 @@ export default function SplitBreakdown() {
         rows,
         isValid: items.length > 0 && unassigned === 0,
         error: items.length === 0
-          ? "This bill has no itemised receipt. Use Equal, Percentage or Custom instead."
+          ? "This bill has no list of items. Pick another way to share it."
           : unassigned
-            ? `${unassigned} item${unassigned > 1 ? "s are" : " is"} not assigned to anyone`
+            ? `${unassigned} item${unassigned > 1 ? "s have" : " has"} nobody. Tap who had ${unassigned > 1 ? "them" : "it"}.`
             : null,
       };
     }
 
     return null;
   }, [activeMethod, totalAmount, mergedParticipants, participantCount, percentageDrafts, customDrafts, billItems, itemAssignments]);
-
-  // Financial statistics
-  // Settlement-ledger totals: what debtors owe back, and how much has been repaid.
-  const totalCollected = useMemo(
-    () => (split?.settlement || []).reduce((sum, t) => sum + Number(t.paidAmount || 0), 0),
-    [split?.settlement]
-  );
-  const remainingBalance = useMemo(
-    () => (split?.settlement || []).reduce((sum, t) => sum + Number(t.remainingAmount || 0), 0),
-    [split?.settlement]
-  );
 
   // Record that a debtor has paid back everything they still owe, across each
   // creditor they owe (directed transfers from the settlement ledger).
@@ -372,7 +354,7 @@ export default function SplitBreakdown() {
           note: "Marked as received from the split breakdown",
         });
       }
-      toast.success(`${row.name || "Payment"} marked as paid back`);
+      toast.success(`${row.name || "Payment"} marked as paid`);
       await fetchSplit();
     } catch (err) {
       toast.error(err.response?.data?.message || "Could not record the repayment");
@@ -384,7 +366,7 @@ export default function SplitBreakdown() {
 
   const handleSaveMethod = async () => {
     if (!calculationResult?.isValid) {
-      toast.error(calculationResult?.error || "Please resolve calculation issues first");
+      toast.error(calculationResult?.error || "Check the shares first");
       return;
     }
     setSavingMethod(true);
@@ -410,9 +392,9 @@ export default function SplitBreakdown() {
 
       setMethodDirty(false);
       await fetchSplit();
-      toast.success("Split method updated!");
+      toast.success("Shares saved");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update split method");
+      toast.error(err.response?.data?.message || "Could not save the shares");
     } finally {
       setSavingMethod(false);
     }
@@ -425,7 +407,7 @@ export default function SplitBreakdown() {
     }
 
     setNotifying(true);
-    const toastId = toast.loading("Sending split summary emails...");
+    const toastId = toast.loading("Sending emails...");
 
     try {
       const { data } = await api.post("/nudge/split-summary", { splitId: split._id });
@@ -435,7 +417,7 @@ export default function SplitBreakdown() {
       else toast.success(`Summary sent to ${data.sent} ${data.sent === 1 ? "person" : "people"}`);
     } catch (err) {
       toast.dismiss(toastId);
-      toast.error(err.response?.data?.message || "Failed to send notifications");
+      toast.error(err.response?.data?.message || "Could not send the emails");
     } finally {
       setNotifying(false);
     }
@@ -447,421 +429,203 @@ export default function SplitBreakdown() {
     navigate(targetPath);
   };
 
-  return (
-    <div className="flex min-h-screen bg-zinc-50 pb-28 md:pb-8">
-      <Toaster position="top-right" />
-      <TopBar
-        onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        isOpen={isMobileMenuOpen}
-      />
-      <SideBar
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        disableInteraction={true}
-      />
+  const nameOf = (row, i) => row.name || row.user?.name || row.participant?.name || `Friend ${i + 1}`;
+  const chooseMethod = (method) => {
+    setActiveMethod(method);
+    setMethodDirty(true);
+  };
+  const isEmpty = Boolean(split) && totalAmount <= 0;
 
-      <main className="ml-0 flex-1 px-4 py-6 pt-20 md:ml-56 md:px-8 md:pt-6">
-        <div className="mx-auto max-w-5xl space-y-6">
-          {/* Header */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
-                  Review & Settle
-                </span>
-                <ConnectionPill status={connectionStatus} />
-              </div>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-                Split Breakdown
-              </h1>
-              <p className="mt-1 text-sm text-slate-500">
-                Transparent view of each person's exact share and payment status.
-              </p>
-            </div>
+  if (!split) {
+    return (
+      <DashboardShell hideBottomNav backTo="/dashboard">
+        {loadFailed || !splitId ? (
+          <ErrorBanner message="We could not open this bill. Check your internet and try again." onRetry={splitId ? fetchSplit : undefined} />
+        ) : (
+          <><SkeletonCard lines={3} /><SkeletonCard lines={5} /></>
+        )}
+      </DashboardShell>
+    );
+  }
 
-            {isHost && (
-              <div className="flex items-center gap-2">
-                <LoadingButton
-                  variant="outline"
-                  size="sm"
-                  loading={notifying}
-                  loadingText="Sending..."
-                  onClick={handleNotifyAll}
-                  icon={<FaRegPaperPlane />}
-                >
-                  Notify All
-                </LoadingButton>
-              </div>
+  if (isEmpty) {
+    return (
+      <DashboardShell backTo="/dashboard">
+        <PageTitle title={split.name || "Your bill"} />
+        <div className="card">
+          <EmptyState
+            icon={FaReceipt}
+            heading="There is no bill here yet"
+            description={isHost ? "Take a photo of it, or type what you bought." : "Your friend has not added it yet."}
+            action={isHost && (
+              <LoadingButton size="lg" onClick={() => navigate(buildPath("/split/scan", { splitId, sessionId, type, groupId }))}>
+                Add the bill
+              </LoadingButton>
             )}
+          />
+        </div>
+      </DashboardShell>
+    );
+  }
+
+  return (
+    <DashboardShell hideBottomNav backTo="/dashboard">
+      <FlowSteps step={4} />
+      <PageTitle title="Share the bill" aside={<ConnectionPill status={connectionStatus} />}>
+        {split.name ? `${split.name}. ` : ""}{formatNPR(totalAmount)} for {participantCount} {participantCount === 1 ? "person" : "people"}.
+      </PageTitle>
+
+      {split.settlementError && (
+        <Notice tone="warn" role="alert">
+          {split.settlementError}. {canEdit ? "Choose who paid and how to share it again." : "Ask the person who made this bill to fix it."}
+        </Notice>
+      )}
+
+      <ContributionManager
+        split={split}
+        participants={mergedParticipants}
+        totalAmount={totalAmount}
+        isHost={canEdit}
+        onUpdated={() => fetchSplit()}
+      />
+
+      {canEdit && (
+        <section className="card">
+          <h2 className="text-xl">How do you want to share it?</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {METHODS.map((m) => (
+              <Choice key={m.id} icon={m.icon} title={m.title} hint={m.hint} selected={activeMethod === m.id} disabled={savingMethod} onClick={() => chooseMethod(m.id)} />
+            ))}
           </div>
 
-          {split?.settlementError && (
-            <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
-              {split.settlementError}. {canEdit ? "Choose who paid and apply a split method again." : "Ask the host to correct it."}
-            </p>
+          {activeMethod === "item_based" && billItems.some((item) => !item.isCharge) && (
+            <div className="mt-5 border-t border-line pt-5">
+              <p className="text-base font-bold">Tap who had each item</p>
+              <p className="text-sm text-muted">Tax and service are shared fairly by what each person ordered.</p>
+              <ul className="mt-3 space-y-5">
+                {billItems.filter((item) => !item.isCharge).map((item) => {
+                  const assigned = itemAssignments[item.index] ?? mergedParticipants.map((_, i) => i);
+                  return (
+                    <li key={item.index}>
+                      <p className="mb-2 flex items-baseline justify-between gap-3 text-base font-bold">
+                        <span className="min-w-0 wrap-break-word">{item.name}</span>
+                        <span className="shrink-0">{formatNPR(item.lineTotal)}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={`Who shared ${item.name}`}>
+                        {mergedParticipants.map((person, pIdx) => (
+                          <PersonToggle key={pIdx} name={nameOf(person, pIdx)} on={assigned.includes(pIdx)} disabled={savingMethod} onClick={() => toggleItemAssignee(item.index, pIdx)} />
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
+        </section>
+      )}
 
-          {/* Financial Summary Cards */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Total Bill
-              </span>
-              <p className="mt-1.5 text-xl font-semibold text-slate-900 tracking-tight">
-                {formatNPR(totalAmount)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {participantCount} people sharing
-              </p>
-            </div>
+      <section aria-labelledby="shares" className="card">
+        <h2 id="shares" className="mb-2 text-xl">Each person&apos;s share</h2>
+        {canEdit && calculationResult && !calculationResult.isValid && (
+          <Notice tone="warn" className="mb-3" role="status">{calculationResult.error}</Notice>
+        )}
+        <ul className="divide-y divide-line">
+          {mergedParticipants.map((b, i) => {
+            const name = nameOf(b, i);
+            const share = calculationResult?.rows[i]?.amount ?? Number(b.shareAmount ?? b.amount ?? 0);
+            const paidBill = Number(b.paidAmount ?? 0);
+            const net = b.netBalance !== undefined ? Number(b.netBalance) : paidBill - share;
+            const owes = net < 0 ? Number(b.reimbursementRemaining ?? Math.abs(net)) : 0;
+            const gets = (split.settlement || [])
+              .filter((t) => String(t.toParticipantId) === String(b._id))
+              .reduce((sum, t) => sum + Number(t.remainingAmount || 0), 0);
+            const paidBack = Number(b.reimbursementPaid || 0);
+            const isMe = String(b.user?._id || "") === String(currentUserId || "-");
 
-            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Paid back
-              </span>
-              <p className="mt-1.5 text-xl font-semibold text-emerald-600 tracking-tight">
-                {formatNPR(totalCollected)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">Repayments received</p>
-            </div>
+            return (
+              <li key={i} className="py-3">
+                <div className="flex items-center gap-3">
+                  <Face name={name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-bold leading-snug wrap-break-word">{name}{isMe && <span className="font-medium text-muted"> (you)</span>}</p>
+                    {/* Balances are for the saved split, so hide them while it is being changed. */}
+                    {!methodDirty && (
+                      <p className={`text-sm font-bold ${owes > 0 ? "text-chilli" : "text-leaf-dark"}`}>
+                        {owes > 0 ? `Has to pay ${formatNPR(owes)}` : gets > 0 ? `Gets back ${formatNPR(gets)}` : "All done"}
+                        {owes > 0 && paidBack > 0 && <span className="font-medium text-muted">. Paid {formatNPR(paidBack)} so far</span>}
+                      </p>
+                    )}
+                  </div>
 
-            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Still owed
-              </span>
-              <p className={`mt-1.5 text-xl font-semibold tracking-tight ${remainingBalance > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                {formatNPR(remainingBalance)}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">{split?.settlementError ? "Needs attention" : remainingBalance > 0 ? "To settle between friends" : "Everyone is square"}</p>
-            </div>
+                  {canEdit && (activeMethod === "percentage" || activeMethod === "custom") ? (
+                    <label className="flex shrink-0 items-center gap-1.5 text-lg font-bold">
+                      {activeMethod === "custom" && <span aria-hidden="true">रु</span>}
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step={activeMethod === "percentage" ? "0.1" : "1"}
+                        max={activeMethod === "percentage" ? "100" : undefined}
+                        aria-label={activeMethod === "percentage" ? `Percent for ${name}` : `Amount for ${name}`}
+                        value={(activeMethod === "percentage" ? percentageDrafts : customDrafts)[i] ?? ""}
+                        onChange={(e) => {
+                          const setDrafts = activeMethod === "percentage" ? setPercentageDrafts : setCustomDrafts;
+                          setDrafts((drafts) => ({ ...drafts, [i]: e.target.value }));
+                          setMethodDirty(true);
+                        }}
+                        className="field w-24! px-2! text-right font-bold! sm:w-28!"
+                      />
+                      {activeMethod === "percentage" && <span aria-hidden="true">%</span>}
+                    </label>
+                  ) : (
+                    <p className="shrink-0 font-display text-xl font-bold">{formatNPR(share)}</p>
+                  )}
+                </div>
 
-            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Method
-              </span>
-              <p className="mt-1.5 text-base font-semibold text-slate-900 capitalize">
-                {activeMethod.replace("_", " ")}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">Paisa-reconciled</p>
-            </div>
-          </section>
-
-          {/* Split Method Tabs (For Host) */}
-          {canEdit && (
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                  Switch Split Method
-                </span>
-                {methodDirty && (
+                {!methodDirty && owes > 0 && b._id && !b._missingFromBreakdown && canConfirmRepayment(b) && (
                   <button
                     type="button"
-                    onClick={handleSaveMethod}
-                    disabled={savingMethod || !calculationResult?.isValid}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                    onClick={() => setConfirmRow({ row: b, name, owes })}
+                    disabled={settlingId === b._id}
+                    className="mt-2 min-h-12 w-full rounded-xl border-2 border-line px-4 text-base font-bold hover:border-leaf disabled:opacity-50 sm:ml-15 sm:w-auto"
                   >
-                    <span>{savingMethod ? "Saving..." : "Apply Method"}</span>
+                    {settlingId === b._id ? "Saving..." : `${name.split(" ")[0]} has paid`}
                   </button>
                 )}
-              </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveMethod("equal");
-                    setMethodDirty(true);
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-2xl py-2.5 px-3 text-xs font-semibold transition cursor-pointer ${activeMethod === "equal"
-                      ? "bg-emerald-500 text-slate-950 shadow-2xs"
-                      : "border border-zinc-200 text-slate-600 hover:bg-zinc-50"
-                    }`}
-                >
-                  <FaBalanceScale />
-                  <span>Equal</span>
-                </button>
+      {isHost && !methodDirty && (
+        <LoadingButton fullWidth variant="outline" loading={notifying} loadingText="Sending..." onClick={handleNotifyAll} icon={<FaRegPaperPlane aria-hidden="true" />}>
+          Email everyone their share
+        </LoadingButton>
+      )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveMethod("percentage");
-                    setMethodDirty(true);
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-2xl py-2.5 px-3 text-xs font-semibold transition cursor-pointer ${activeMethod === "percentage"
-                      ? "bg-emerald-500 text-slate-950 shadow-2xs"
-                      : "border border-zinc-200 text-slate-600 hover:bg-zinc-50"
-                    }`}
-                >
-                  <FaPercentage />
-                  <span>Percentage</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveMethod("custom");
-                    setMethodDirty(true);
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-2xl py-2.5 px-3 text-xs font-semibold transition cursor-pointer ${activeMethod === "custom"
-                      ? "bg-emerald-500 text-slate-950 shadow-2xs"
-                      : "border border-zinc-200 text-slate-600 hover:bg-zinc-50"
-                    }`}
-                >
-                  <FaEdit />
-                  <span>Custom</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveMethod("item_based");
-                    setMethodDirty(true);
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-2xl py-2.5 px-3 text-xs font-semibold transition cursor-pointer ${activeMethod === "item_based"
-                      ? "bg-emerald-500 text-slate-950 shadow-2xs"
-                      : "border border-zinc-200 text-slate-600 hover:bg-zinc-50"
-                    }`}
-                >
-                  <FaListUl />
-                  <span>By item</span>
-                </button>
-              </div>
-
-              {activeMethod === "item_based" && billItems.some((item) => !item.isCharge) && (
-                <div className="space-y-2">
-                  <p className="text-[11px] text-slate-500">
-                    Tap names to choose who shared each item. VAT and service charge are split in proportion to what each person ordered.
-                  </p>
-                  {billItems.filter((item) => !item.isCharge).map((item) => {
-                    const assigned = itemAssignments[item.index] ?? mergedParticipants.map((_, i) => i);
-                    return (
-                      <div key={item.index} className="rounded-2xl border border-zinc-200 bg-zinc-50/60 p-3">
-                        <div className="flex items-center justify-between gap-3 text-xs">
-                          <span className="font-semibold text-slate-800 truncate">{item.name}</span>
-                          <span className="shrink-0 font-semibold text-slate-900">{formatNPR(item.lineTotal)}</span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`Who shared ${item.name}`}>
-                          {mergedParticipants.map((person, pIdx) => {
-                            const on = assigned.includes(pIdx);
-                            const label = String(person.name || "Participant").split(" ")[0];
-                            return (
-                              <button
-                                key={pIdx}
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => toggleItemAssignee(item.index, pIdx)}
-                                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${on
-                                  ? "bg-emerald-500 text-slate-950"
-                                  : "border border-zinc-300 bg-white text-slate-500 hover:border-emerald-400"
-                                  }`}
-                              >
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Calculation Live Feedback */}
-              {calculationResult && !calculationResult.isValid && (
-                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs font-semibold text-amber-800 flex items-center justify-between">
-                  <span>{calculationResult.error}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Who Paid This Bill? Contribution Section */}
-          <ContributionManager
-            split={split}
-            participants={mergedParticipants}
-            totalAmount={totalAmount}
-            isHost={canEdit}
-            onUpdated={() => fetchSplit()}
-          />
-
-          {/* Participant Breakdown Cards */}
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-700">
-              Each Person's Share & Balances
-            </h2>
-
-            <div className="space-y-3">
-              {mergedParticipants.map((b, i) => {
-                const name =
-                  b.name || b.user?.name || b.participant?.name || `Participant ${i + 1}`;
-                const assignedShare =
-                  calculationResult?.rows[i]?.amount !== undefined
-                    ? calculationResult.rows[i].amount
-                    : Number(b.shareAmount ?? b.amount ?? 0);
-                const actualPaid = Number(b.paidAmount ?? 0);
-                const netBalance = b.netBalance !== undefined
-                  ? Number(b.netBalance)
-                  : actualPaid - assignedShare;
-                const stillOwes = netBalance < 0
-                  ? Number(b.reimbursementRemaining ?? Math.abs(netBalance))
-                  : 0;
-                const avatarColor = AVATAR_PALETTE[i % AVATAR_PALETTE.length];
-
-                return (
-                  <article
-                    key={i}
-                    className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs"
-                  >
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                      {/* Left: Avatar + Name + Share & Paid */}
-                      <div className="flex items-center gap-3.5">
-                        <span
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${avatarColor}`}
-                        >
-                          {name.slice(0, 2).toUpperCase()}
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold text-slate-900">{name}</p>
-                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs">
-                            <span className="font-semibold text-slate-700">
-                              Share: {formatNPR(assignedShare)}
-                            </span>
-                            {actualPaid > 0 && (
-                              <>
-                                <span className="text-slate-300" aria-hidden="true">•</span>
-                                <span className="text-slate-600">
-                                  Paid bill: {formatNPR(actualPaid)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Middle: Method Controls (If changing percentages or custom) */}
-                      {canEdit && activeMethod === "percentage" && (
-                        <div className="flex items-center gap-2">
-                          <label className="text-xs font-semibold text-slate-500">%</label>
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="100"
-                            value={percentageDrafts[i] ?? ""}
-                            onChange={(e) => {
-                              setPercentageDrafts({
-                                ...percentageDrafts,
-                                [i]: e.target.value,
-                              });
-                              setMethodDirty(true);
-                            }}
-                            className="w-20 rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
-                          />
-                        </div>
-                      )}
-
-                      {canEdit && activeMethod === "custom" && (
-                        <div className="flex items-center gap-2">
-                          <label className="text-xs font-semibold text-slate-500">रु</label>
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            value={customDrafts[i] ?? ""}
-                            onChange={(e) => {
-                              setCustomDrafts({
-                                ...customDrafts,
-                                [i]: e.target.value,
-                              });
-                              setMethodDirty(true);
-                            }}
-                            className="w-28 rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
-                          />
-                        </div>
-                      )}
-
-                      {/* Right: Payment Status & Action */}
-                      <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-5 gap-y-2 border-t border-zinc-100 sm:border-0 pt-3 sm:pt-0">
-                        {/* Repayment progress (settlement ledger) */}
-                        {netBalance < 0 && Number(b.reimbursementPaid || 0) > 0 && (
-                          <div className="text-left sm:text-right">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                              Paid back
-                            </p>
-                            <p className="text-xs font-semibold text-slate-800">
-                              {formatNPR(Number(b.reimbursementPaid || 0))}
-                            </p>
-                          </div>
-                        )}
-
-                        {/* Net Position */}
-                        <div className="text-right min-w-20">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                            {netBalance > 0 ? "Gets back" : netBalance < 0 ? "Still owes" : "Balance"}
-                          </p>
-                          <p
-                            className={`text-sm font-semibold ${
-                              netBalance > 0
-                                ? "text-emerald-700"
-                                : stillOwes > 0
-                                ? "text-rose-700"
-                                : "text-slate-600"
-                            }`}
-                          >
-                            {netBalance > 0
-                              ? formatNPR(netBalance)
-                              : stillOwes > 0
-                              ? formatNPR(stillOwes)
-                              : "Settled"}
-                          </p>
-                        </div>
-
-                        {stillOwes > 0 && b._id && !b._missingFromBreakdown && canConfirmRepayment(b) ? (
-                          <button
-                            type="button"
-                            onClick={() => handleMarkRepaid(b)}
-                            disabled={settlingId === b._id || methodDirty}
-                            title={methodDirty ? "Apply the split method first" : undefined}
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
-                          >
-                            {settlingId === b._id ? "Saving..." : `Mark ${formatNPR(stillOwes)} received`}
-                          </button>
-                        ) : (
-                          <StatusBadge status={b.paymentStatus || (netBalance >= 0 ? "settled" : "unpaid")} />
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      </main>
-
-      {/* Sticky Mobile Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-zinc-200 bg-white/95 p-3.5 backdrop-blur-md shadow-lg md:left-56">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Still owed
-            </p>
-            <p className="text-lg font-semibold text-slate-900">
-              {formatNPR(remainingBalance)}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <LoadingButton
-              size="lg"
-              onClick={handleContinue}
-              icon={<FaArrowRight />}
-            >
-              View settle-up plan
+      {confirmRow && (
+        <Dialog title={`Has ${confirmRow.name.split(" ")[0]} paid?`} onClose={() => setConfirmRow(null)}>
+          <p className="text-base">This marks <strong>{formatNPR(confirmRow.owes)}</strong> from {confirmRow.name} as paid in cash. Only say yes if the money has been received.</p>
+          <div className="mt-5 grid gap-3">
+            <LoadingButton fullWidth size="lg" onClick={() => { const { row } = confirmRow; setConfirmRow(null); handleMarkRepaid(row); }}>
+              Yes, {formatNPR(confirmRow.owes)} received
             </LoadingButton>
+            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmRow(null)}>Not yet</LoadingButton>
           </div>
-        </div>
-      </div>
-    </div>
+        </Dialog>
+      )}
+
+      <ActionBar>
+        {canEdit && methodDirty ? (
+          <LoadingButton fullWidth size="lg" loading={savingMethod} loadingText="Saving..." disabled={!calculationResult?.isValid} onClick={handleSaveMethod}>
+            Save these shares
+          </LoadingButton>
+        ) : (
+          <LoadingButton fullWidth size="lg" onClick={handleContinue}>Next: who pays who</LoadingButton>
+        )}
+      </ActionBar>
+    </DashboardShell>
   );
 }

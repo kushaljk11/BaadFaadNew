@@ -1,27 +1,19 @@
 /**
- * @fileoverview Mobile-First Scan Bill Page
- * @description Host and participant view for receipt OCR and itemized entry:
- *              - Dual upload buttons: [Take photo] (native camera) & [Choose from gallery]
- *              - Progressive OCR stages with clear feedback
- *              - Compact editable list of bill items
- *              - Manual item additions with MoneyInput (mobile decimal keyboard)
- *              - Sticky bottom action bar with bill total and safe area support
- *
+ * @fileoverview Step 3 of splitting a bill: photograph it or type it in, then
+ *               check it. Only the person who made the split can change it.
  * @module pages/split/ScanBill
  */
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import {
   FaCamera,
   FaImages,
-  FaPlusCircle,
+  FaMinus,
+  FaPlus,
   FaTrash,
   FaSpinner,
-  FaLock,
-  FaArrowRight,
-  FaReceipt,
 } from "react-icons/fa";
 import api from "../../config/config";
 import { useAuth } from "../../context/authState";
@@ -31,7 +23,11 @@ import { useWaitForBill } from "../../hooks/useAutoRefresh";
 import BillItemRow from "../../components/split/BillItemRow";
 import MoneyInput from "../../components/common/MoneyInput";
 import LoadingButton from "../../components/common/LoadingButton";
+import PersonToggle from "../../components/common/PersonToggle";
+import { ActionBar, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
 import { queryParam, buildPath } from "../../utills/helper";
+
+const stepButton = "flex h-13 w-13 shrink-0 items-center justify-center rounded-[0.875rem] border-2 border-line text-lg text-leaf hover:border-leaf disabled:opacity-40";
 
 const toBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -244,23 +240,23 @@ export default function ScanBill() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setError("Please upload a receipt image (JPG, PNG, WebP)");
+      setError("Please choose a picture of the bill");
       return;
     }
 
     setError("");
     setIsProcessing(true);
-    setProcessingStage("Optimizing receipt image...");
+    setProcessingStage("Getting the picture ready...");
 
     try {
       const uploadFile = await compressImageForUpload(file);
       const image = await toBase64(uploadFile);
 
-      setProcessingStage("Reading items with Gemini AI...");
+      setProcessingStage("Reading your bill...");
       const response = await api.post("/bills/parse", { image }, { timeout: 60000 });
       const parsed = response.data || {};
 
-      setProcessingStage("Preparing parsed bill items...");
+      setProcessingStage("Almost done...");
 
       const parsedItems = Array.isArray(parsed.items)
         ? parsed.items.map((item) => {
@@ -282,7 +278,7 @@ export default function ScanBill() {
         parsedItems.reduce((sum, item) => sum + item.price, 0);
 
       const newScannedData = {
-        restaurant: parsed.restaurant || "Parsed Receipt",
+        restaurant: parsed.restaurant || "Your bill",
         items: parsedItems,
         total: parsedTotal,
       };
@@ -296,7 +292,7 @@ export default function ScanBill() {
       console.error("OCR parse failed:", err);
       setError(
         err.response?.data?.message ||
-        "Could not extract items automatically. You can add items manually below."
+        "We could not read that picture. Try a clearer one, or type the bill below."
       );
     } finally {
       setIsProcessing(false);
@@ -311,11 +307,11 @@ export default function ScanBill() {
     const priceNum = parseFloat(itemPrice);
 
     if (!trimmed) {
-      setError("Please enter an item name");
+      setError("Type what it was first");
       return;
     }
     if (isNaN(priceNum) || priceNum <= 0) {
-      setError("Please enter a valid positive price");
+      setError("Type the price first");
       return;
     }
 
@@ -377,6 +373,7 @@ export default function ScanBill() {
     : [];
   const allItemsList = [...(scannedData?.items || []), ...chargeItems, ...manualItems];
   const billTotal = Math.round((allItemsList.reduce((sum, item) => sum + (Number(item.price) || 0), 0) - discount) * 100) / 100;
+  const quantity = Math.max(1, parseInt(itemQuantity, 10) || 1);
   const hasItems = allItemsList.length > 0;
   const adjustment = discount
     ? { name: "Discount", price: -discount }
@@ -397,7 +394,7 @@ export default function ScanBill() {
 
   const handleContinue = async () => {
     if (!hasItems) {
-      setError("Please add at least one item before continuing");
+      setError("Add something to the bill first");
       return;
     }
 
@@ -454,320 +451,170 @@ export default function ScanBill() {
         );
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to save receipt and calculate split");
+      setError(err.response?.data?.message || "We could not save the bill. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <DashboardShell hideBottomNav={true} title="Bill Setup" backTo="/dashboard">
-      <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 sm:pb-10 space-y-6">
-        {/* Header */}
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
-            Bill Setup
-          </span>
-          <h1 className="mt-1 text-lg sm:text-xl font-semibold tracking-tight text-slate-900">
-            Scan or enter your bill
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {isHost
-              ? "Take a photo of the receipt or type dishes manually."
-              : "The host is setting up the bill. You will move on automatically once it is saved."}
-          </p>
-          {!isHost && !hostLoading && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
-              <FaLock className="text-amber-500 text-xs shrink-0" />
-              <span>Only the host can add items.</span>
-            </div>
-          )}
-        </div>
+    <DashboardShell hideBottomNav backTo="/dashboard">
+      <FlowSteps step={3} />
+      <PageTitle title="Add the bill">
+        {isHost
+          ? "Take a photo and we will read it for you. Or type it yourself."
+          : "Your friend is adding the bill. This page moves on by itself."}
+      </PageTitle>
 
-        {/* Upload Action Section - Host Only */}
-        {isHost && (
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Receipt Scan
-            </h2>
+      {isHost && (
+        <section aria-label="Read the bill from a photo">
+          <input id="fileUpload" ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileUpload} />
+          <input id="cameraUpload" ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
 
-            {/* Hidden native inputs */}
-            <input
-              id="fileUpload"
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileUpload}
-            />
-            <input
-              id="cameraUpload"
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={handleFileUpload}
-            />
-
-            {/* Dual Mobile Action Buttons */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => cameraInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-emerald-50/70 p-3.5 text-xs font-semibold text-emerald-900 shadow-2xs hover:bg-emerald-100 transition-colors cursor-pointer min-h-12 touch-manipulation active:scale-95"
-              >
-                <FaCamera className="text-sm text-emerald-700" />
-                <span>Take Photo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white p-3.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-zinc-50 transition-colors cursor-pointer min-h-12 touch-manipulation active:scale-95"
-              >
-                <FaImages className="text-sm text-slate-500" />
-                <span>Choose Gallery</span>
-              </button>
-            </div>
-
-            {/* Processing State */}
-            {isProcessing && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5">
-                <div className="flex items-center gap-3">
-                  <FaSpinner className="animate-spin text-emerald-700 text-sm" />
-                  <div>
-                    <p className="text-xs font-semibold text-slate-900">{processingStage}</p>
-                    <p className="text-[11px] text-slate-500">AI is extracting prices and dishes...</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {error && !hasItems && (
-              <p className="text-xs font-medium text-red-600" role="alert">
-                {error}
-              </p>
-            )}
-          </section>
-        )}
-
-        {/* Bill Preview / Extracted Items */}
-        <section className="space-y-3 pt-2 border-t border-zinc-100">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Bill Items ({allItemsList.length})
-            </h2>
-            {hasItems && (
-              <span className="text-sm font-semibold text-emerald-800">
-                {formatNPR(billTotal)}
-              </span>
-            )}
-          </div>
-
-          {!hasItems ? (
-            <div className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50/60 p-6 text-center text-slate-500">
-              <FaReceipt className="mx-auto text-xl text-slate-300 mb-2" />
-              <p className="text-xs font-medium text-slate-600">No items yet</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Take a photo or enter items below
-              </p>
+          {isProcessing ? (
+            <div role="status" className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-3xl bg-leaf p-6 text-center text-white">
+              <FaSpinner className="animate-spin text-4xl" aria-hidden="true" />
+              <p className="font-display text-2xl font-bold">{processingStage}</p>
+              <p className="text-base">This can take up to a minute.</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              {/* Scanned Items */}
-              {scannedData && scannedData.items.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                    {scannedData.restaurant}
-                  </p>
-                  {scannedData.items.map((item, idx) => (
-                    <BillItemRow
-                      key={`${idx}-${item.name}`}
-                      item={item}
-                      editable={isHost}
-                      onChange={(next) => handleScannedItem(idx, next)}
-                      onRemove={() => handleScannedItem(idx)}
-                    />
-                  ))}
-                  {adjustment && (
-                    <div className="flex items-center justify-between rounded-xl bg-amber-50 p-3 border border-amber-200 text-xs font-semibold text-amber-900">
-                      <span>{adjustment.name}</span>
-                      <span className="flex items-center gap-1">
-                        {formatNPR(adjustment.price)}
-                        {isHost && (
-                          <button
-                            type="button"
-                            onClick={() => updateScanned({ ...scannedData, total: Math.round(scannedItemsSum * 100) / 100 })}
-                            aria-label={`Remove ${adjustment.name}`}
-                            className="p-1.5 rounded-lg hover:bg-amber-100 cursor-pointer"
-                          >
-                            <FaTrash className="text-xs" />
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Manual Items */}
-              {manualItems.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                    Manual Items
-                  </p>
-                  {manualItems.map((item, idx) => (
-                    <BillItemRow
-                      key={`${idx}-${item.name}`}
-                      item={item}
-                      editable={isHost}
-                      onChange={(next) => handleManualItem(idx, next)}
-                      onRemove={() => handleManualItem(idx)}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {/* Total Row */}
-              <div className="flex items-center justify-between rounded-xl bg-zinc-100 p-3 text-xs font-semibold">
-                <span className="text-slate-700">Total</span>
-                <span className="text-sm font-semibold text-slate-900">
-                  {formatNPR(billTotal)}
-                  <span className="sr-only">NPR{billTotal.toFixed(2)}</span>
-                </span>
-              </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => cameraInputRef.current?.click()} className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-leaf p-4 text-center text-lg font-bold text-white hover:bg-leaf-dark">
+                <FaCamera className="text-3xl" aria-hidden="true" />
+                Take a photo
+              </button>
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-line bg-white p-4 text-center text-lg font-bold hover:border-leaf">
+                <FaImages className="text-3xl text-leaf" aria-hidden="true" />
+                Pick a picture
+              </button>
             </div>
           )}
         </section>
+      )}
 
-        {/* Manual Item Entry - Host Only */}
-        {isHost && (
-          <section className="space-y-3 pt-2 border-t border-zinc-100">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Add item manually
-            </h2>
+      {error && <Notice tone="bad" role="alert">{error}</Notice>}
 
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="manualItemName"
-                  className="mb-1 block text-xs font-semibold text-slate-700"
-                >
-                  Item Name
-                </label>
-                <input
-                  id="manualItemName"
-                  aria-label="Item Name"
-                  type="text"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  placeholder="e.g. Momo, Coke, Fries"
-                  className="w-full min-h-11 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="manualItemQuantity"
-                    className="mb-1 block text-xs font-semibold text-slate-700"
+      {/* The bill itself, drawn as the paper slip people know */}
+      {hasItems && (
+        <section aria-label="Your bill" className="torn rounded-t-3xl bg-white px-4 pt-5 sm:px-6">
+          <h2 className="text-center text-2xl wrap-break-word">
+            {scannedData?.items.length ? scannedData.restaurant : "Your bill"}
+          </h2>
+          {isHost && <p className="text-center text-sm text-muted">Check that it matches the paper.</p>}
+          <ul className="mt-3 divide-y divide-dashed divide-line border-y border-dashed border-line">
+            {(scannedData?.items || []).map((item, idx) => (
+              <BillItemRow
+                key={`s${idx}-${item.name}`}
+                item={item}
+                editable={isHost}
+                onChange={(next) => handleScannedItem(idx, next)}
+                onRemove={() => handleScannedItem(idx)}
+              />
+            ))}
+            {manualItems.map((item, idx) => (
+              <BillItemRow
+                key={`m${idx}-${item.name}`}
+                item={item}
+                who={(item.assigned || []).map((id) => _participantsList.find((p) => p.id === id)?.name).filter(Boolean)}
+                editable={isHost}
+                onChange={(next) => handleManualItem(idx, next)}
+                onRemove={() => handleManualItem(idx)}
+              />
+            ))}
+            {adjustment && (
+              <li className="flex min-h-14 items-center gap-2 py-1">
+                <span className="min-w-0 flex-1 text-base font-medium">{adjustment.name}</span>
+                <span className="text-base font-bold">{formatNPR(adjustment.price)}</span>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => updateScanned({ ...scannedData, total: Math.round(scannedItemsSum * 100) / 100 })}
+                    aria-label={`Remove ${adjustment.name}`}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-chilli-soft hover:text-chilli"
                   >
-                    Quantity
-                  </label>
-                  <input
-                    id="manualItemQuantity"
-                    aria-label="Quantity"
-                    type="number"
-                    min="1"
-                    value={itemQuantity}
-                    onChange={(e) => setItemQuantity(e.target.value)}
-                    className="w-full min-h-11 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  />
-                </div>
+                    <FaTrash aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            )}
+          </ul>
+          <p className="flex items-center justify-between gap-3 pt-3 font-display text-2xl font-bold">
+            <span>Total</span>
+            <span>{formatNPR(billTotal)}</span>
+          </p>
+        </section>
+      )}
 
-                <div>
-                  <MoneyInput
-                    label="Price (NPR)"
-                    value={itemPrice}
-                    onChange={setItemPrice}
-                    placeholder="0.00"
-                  />
+      {isHost && (
+        <section className="card">
+          <h2 className="text-xl">{hasItems ? "Is something missing?" : "Or type what you bought"}</h2>
+          <form
+            className="mt-4 space-y-5"
+            onSubmit={(e) => { e.preventDefault(); handleAddManualItem(); }}
+          >
+            <div>
+              <label htmlFor="manualItemName" className="mb-1.5 block text-base font-bold">What was it?</label>
+              <input id="manualItemName" type="text" value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Momo" className="field" />
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <MoneyInput label="Price of one" value={itemPrice} onChange={setItemPrice} placeholder="0" />
+              <div>
+                <label htmlFor="manualItemQuantity" className="mb-1.5 block text-base font-bold">How many?</label>
+                <div className="flex gap-2">
+                  <button type="button" aria-label="One less" disabled={quantity <= 1} onClick={() => setItemQuantity(String(quantity - 1))} className={stepButton}>
+                    <FaMinus aria-hidden="true" />
+                  </button>
+                  <input id="manualItemQuantity" type="text" inputMode="numeric" value={itemQuantity} onChange={(e) => setItemQuantity(e.target.value.replace(/\D/g, "").slice(0, 3))} onBlur={() => setItemQuantity(String(quantity))} className="field min-w-0 text-center font-bold!" />
+                  <button type="button" aria-label="One more" onClick={() => setItemQuantity(String(quantity + 1))} className={stepButton}>
+                    <FaPlus aria-hidden="true" />
+                  </button>
                 </div>
               </div>
+            </div>
 
-              <div>
-                <label
-                  htmlFor="manualItemAssign"
-                  className="mb-1 block text-xs font-semibold text-slate-700"
-                >
-                  Assign To
-                </label>
-                <select
-                  id="manualItemAssign"
-                  aria-label="Assign To"
-                  value={itemAssigned[0] || ""}
-                  onChange={(e) => setItemAssigned(e.target.value ? [e.target.value] : [])}
-                  className="w-full min-h-11 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                >
-                  <option value="">All / Split</option>
+            {_participantsList.length > 1 && (
+              <div role="group" aria-labelledby="who-had-it">
+                <p id="who-had-it" className="text-base font-bold">Who had it?</p>
+                <p className="mb-2 text-sm text-muted">Tap names. If you tap nobody, everyone shares it.</p>
+                <div className="flex flex-wrap gap-2">
                   {_participantsList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
+                    <PersonToggle
+                      key={p.id}
+                      name={p.name}
+                      on={itemAssigned.includes(p.id)}
+                      onClick={() => setItemAssigned((ids) => (ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id]))}
+                    />
                   ))}
-                </select>
-              </div>
-
-              <button
-                type="button"
-                aria-label="Add item"
-                onClick={handleAddManualItem}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 active:scale-95 cursor-pointer min-h-11"
-              >
-                <FaPlusCircle className="text-xs" />
-                <span>Add item</span>
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* Sticky Mobile & Desktop Action Bar */}
-        {hasItems && (
-          <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:pt-4">
-            <div className="max-w-2xl mx-auto flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Total Bill
-                </p>
-                <p className="text-base sm:text-lg font-semibold text-slate-900">
-                  {formatNPR(billTotal)}
-                  <span className="sr-only">NPR{billTotal.toFixed(2)}</span>
-                </p>
-              </div>
-
-              {isHost ? (
-                <div className="flex-1 max-w-56">
-                  <LoadingButton
-                    fullWidth
-                    size="lg"
-                    loading={saving}
-                    loadingText="Saving..."
-                    onClick={handleContinue}
-                    icon={<FaArrowRight />}
-                  >
-                    Calculate Split
-                  </LoadingButton>
                 </div>
-              ) : (
-                <span className="text-xs font-semibold text-slate-500">
-                  Waiting for host...
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+              </div>
+            )}
+
+            <LoadingButton type="submit" fullWidth variant={hasItems ? "outline" : "secondary"} icon={<FaPlus aria-hidden="true" />}>
+              Add to the bill
+            </LoadingButton>
+          </form>
+        </section>
+      )}
+
+      {isHost ? (
+        hasItems && (
+          <ActionBar note={<p className="leading-tight"><span className="block text-sm text-muted">Total</span><span className="font-display text-xl font-bold">{formatNPR(billTotal)}</span></p>}>
+            <LoadingButton fullWidth size="lg" loading={saving} loadingText="Saving..." onClick={handleContinue}>
+              Next: share it
+            </LoadingButton>
+          </ActionBar>
+        )
+      ) : (
+        !hostLoading && (
+          <ActionBar>
+            <p role="status" className="flex min-h-13 items-center justify-center gap-3 text-center text-base font-bold">
+              <FaSpinner className="shrink-0 animate-spin text-leaf" aria-hidden="true" />
+              Only your friend can add items. Please wait.
+            </p>
+          </ActionBar>
+        )
+      )}
     </DashboardShell>
   );
 }

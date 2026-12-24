@@ -1,19 +1,20 @@
 /**
- * @fileoverview Contribution Manager Component
- * @description Allows the split host to define who actually paid the merchant bill.
- *              Supports Single Payer (100%) and Multiple Payers (exact custom amounts),
- *              with real-time remaining unassigned balance indicators and exact reconciliation.
- *
+ * @fileoverview "Who paid at the shop?" One tap when a single person paid;
+ *               typed amounts when several people did.
  * @module components/split/ContributionManager
  */
 
-import React, { useState, useEffect, useMemo } from "react";
-import { FaUser, FaUsers, FaCheckCircle, FaExclamationTriangle, FaSave } from "react-icons/fa";
+import { useState, useEffect, useMemo } from "react";
 import api from "../../config/config";
 import toast from "react-hot-toast";
 import { formatNPR } from "../../utills/formatNPR";
 import { getContributionSummary } from "../../utills/calculationEngine";
 import LoadingButton from "../common/LoadingButton";
+import PersonToggle from "../common/PersonToggle";
+import { Face, Notice } from "../common/kit";
+
+const idOf = (p) =>
+  String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
 
 export default function ContributionManager({
   split,
@@ -92,15 +93,14 @@ export default function ContributionManager({
     return getContributionSummary(totalAmount, currentContributions);
   }, [totalAmount, currentContributions]);
 
+  // Tapping a face saves straight away: there is nothing else to fill in.
   const handleSinglePayerChange = (newPayerId) => {
+    if (newPayerId === singlePayerId && !dirty && participants.some((p) => idOf(p) === newPayerId && Number(p.paidAmount || 0) > 0)) return;
     setDirty(true);
     setSinglePayerId(newPayerId);
-    const drafts = {};
-    participants.forEach((p) => {
-      const id = String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
-      drafts[id] = id === newPayerId ? totalAmount : 0;
-    });
+    const drafts = Object.fromEntries(participants.map((p) => [idOf(p), idOf(p) === newPayerId ? totalAmount : 0]));
     setMultiDrafts(drafts);
+    handleSave(participants.map((p) => ({ participantId: idOf(p), amount: drafts[idOf(p)] })));
   };
 
   const handleMultiAmountChange = (participantId, val) => {
@@ -112,12 +112,13 @@ export default function ContributionManager({
     }));
   };
 
-  const handleSave = async () => {
-    if (!summary.isExact) {
+  const handleSave = async (contributions = currentContributions) => {
+    const check = getContributionSummary(totalAmount, contributions);
+    if (!check.isExact) {
       toast.error(
-        summary.remaining > 0
-          ? `Please assign the remaining ${formatNPR(summary.remaining)}`
-          : `Contributions exceed total by ${formatNPR(Math.abs(summary.remaining))}`
+        check.remaining > 0
+          ? `${formatNPR(check.remaining)} is still missing`
+          : `That is ${formatNPR(Math.abs(check.remaining))} too much`
       );
       return;
     }
@@ -128,184 +129,126 @@ export default function ContributionManager({
     setSaving(true);
     try {
       const payload = {
-        contributions: currentContributions.map((c) => ({
+        contributions: contributions.map((c) => ({
           participantId: c.participantId,
           amount: c.amount,
         })),
       };
 
       const res = await api.put(`/splits/${splitId}/contributions`, payload);
-      toast.success("Payer contributions saved successfully!");
+      toast.success("Saved who paid");
+      // Refresh first: clearing `dirty` re-reads the saved payer from the props.
+      if (onUpdated) await onUpdated(res.data?.split);
       setDirty(false);
-      if (onUpdated) onUpdated(res.data?.split);
     } catch (err) {
       console.error("Failed to save contributions:", err);
-      toast.error(err.response?.data?.message || "Failed to save contributions");
+      toast.error(err.response?.data?.message || "Could not save who paid");
+      // Show what is really saved rather than the choice that failed.
+      if (payerMode === "single") setDirty(false);
     } finally {
       setSaving(false);
     }
   };
 
-  return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs sm:p-5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-zinc-100 pb-3">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
-            <span>💳</span> Who Paid This Bill?
-          </h3>
-          <p className="text-xs text-slate-500">
-            Define who actually paid the merchant. Net balances will settle between payers and consumers.
-          </p>
-        </div>
+  const nameOf = (p) => p.name || p.displayName || p.user?.name || p.participant?.name || "Friend";
+  const payers = participants.filter((p) => Number(p.paidAmount || 0) > 0);
 
-        {isHost && (
-          <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => {
-                setDirty(true);
-                setPayerMode("single");
-                handleSinglePayerChange(singlePayerId || participants[0]?._id || "");
-              }}
-              className={`flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
-                payerMode === "single" ? "bg-white text-slate-900 shadow-2xs font-semibold" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <FaUser className="text-[10px]" />
-              <span>One Person</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDirty(true);
-                setPayerMode("multiple");
-              }}
-              className={`flex items-center gap-1 rounded-md px-2.5 py-1 transition ${
-                payerMode === "multiple" ? "bg-white text-slate-900 shadow-2xs font-semibold" : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <FaUsers className="text-[10px]" />
-              <span>Multiple People</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Mode-specific content */}
-      <div className="mt-4 space-y-3">
-        {payerMode === "single" ? (
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Paid full amount ({formatNPR(totalAmount)}) by:
-            </label>
-            {isHost ? (
-              <select
-                value={singlePayerId}
-                onChange={(e) => handleSinglePayerChange(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-none"
-              >
-                {participants.map((p) => {
-                  const id = String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
-                  return (
-                    <option key={id} value={id}>
-                      {p.name || p.displayName || "Participant"} ({formatNPR(totalAmount)})
-                    </option>
-                  );
-                })}
-              </select>
-            ) : (
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm font-semibold text-slate-800">
-                {participants.find((p) => {
-                  const id = String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
-                  return id === singlePayerId;
-                })?.name || "Host"} paid {formatNPR(totalAmount)}
-              </div>
-            )}
-          </div>
+  if (!isHost) {
+    return (
+      <section className="card">
+        <h2 className="text-xl">Who paid at the shop?</h2>
+        {payers.length === 0 ? (
+          <p className="mt-1 text-base text-muted">Not chosen yet.</p>
         ) : (
-          <div className="space-y-2.5">
-            <p className="text-xs text-slate-500">Enter how much each person contributed towards the merchant bill:</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {participants.map((p) => {
-                const id = String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
-                const val = multiDrafts[id] ?? 0;
-                return (
-                  <div
-                    key={id}
-                    className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5"
-                  >
-                    <div className="truncate pr-2">
-                      <p className="text-xs font-semibold text-slate-900 truncate">
-                        {p.name || p.displayName || "Participant"}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Share: {formatNPR(p.shareAmount ?? p.amount ?? 0)}
-                      </p>
-                    </div>
-                    {isHost ? (
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs font-medium text-slate-500">रु</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={val === 0 ? "" : val}
-                          placeholder="0"
-                          onChange={(e) => handleMultiAmountChange(id, e.target.value)}
-                          className="w-24 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-right text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-xs font-semibold text-slate-800">
-                        {formatNPR(val)}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <ul className="mt-3 space-y-2">
+            {payers.map((p, i) => (
+              <li key={i} className="flex items-center gap-3">
+                <Face name={nameOf(p)} />
+                <span className="min-w-0 flex-1 text-base font-bold wrap-break-word">{nameOf(p)}</span>
+                <span className="text-base font-bold">{formatNPR(p.paidAmount)}</span>
+              </li>
+            ))}
+          </ul>
         )}
+      </section>
+    );
+  }
 
-        {/* Live Reconciliation Bar */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 text-xs">
-          <div className="flex items-center gap-3">
-            <div>
-              <span className="text-slate-500">Total Bill: </span>
-              <span className="font-semibold text-slate-900">{formatNPR(summary.total)}</span>
-            </div>
-            <div>
-              <span className="text-slate-500">Assigned: </span>
-              <span className="font-semibold text-emerald-700">{formatNPR(summary.assigned)}</span>
-            </div>
-          </div>
+  return (
+    <section className="card">
+      <h2 className="text-xl">Who paid at the shop?</h2>
+      <p className="text-base text-muted">
+        {payerMode === "single" ? "Tap the person who paid the whole bill." : "Type how much each person paid."}
+      </p>
 
-          <div className="flex items-center gap-2">
-            {summary.isExact ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                <FaCheckCircle className="text-[10px]" /> Reconciled
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                <FaExclamationTriangle className="text-[10px]" />
-                {summary.remaining > 0 ? `Remaining: ${formatNPR(summary.remaining)}` : `Over: ${formatNPR(Math.abs(summary.remaining))}`}
-              </span>
-            )}
-
-            {isHost && (
-              <LoadingButton
-                size="sm"
-                loading={saving}
-                disabled={!summary.isExact || saving}
-                onClick={handleSave}
-                icon={<FaSave className="text-[10px]" />}
-              >
-                Save Contribution
-              </LoadingButton>
-            )}
-          </div>
+      {payerMode === "single" ? (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Who paid the whole bill">
+          {participants.map((p, i) => {
+            const id = idOf(p);
+            return (
+              <PersonToggle key={id || i} name={nameOf(p)} on={id === singlePayerId && (dirty || payers.length > 0)} disabled={saving || p._missingFromBreakdown} onClick={() => handleSinglePayerChange(id)} />
+            );
+          })}
         </div>
-      </div>
-    </div>
+      ) : (
+        <ul className="mt-3 divide-y divide-line">
+          {participants.map((p, i) => {
+            const id = idOf(p);
+            return (
+              <li key={id || i} className="flex items-center gap-3 py-2">
+                <Face name={nameOf(p)} />
+                <span className="min-w-0 flex-1 text-base font-bold wrap-break-word">{nameOf(p)}</span>
+                <label className="flex shrink-0 items-center gap-1.5 text-lg font-bold">
+                  <span aria-hidden="true">रु</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label={`Amount ${nameOf(p)} paid`}
+                    value={multiDrafts[id] || ""}
+                    placeholder="0"
+                    onChange={(e) => handleMultiAmountChange(id, e.target.value)}
+                    className="field w-28! px-2! text-right font-bold!"
+                  />
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {payerMode === "multiple" && dirty && !summary.isExact && (
+        <Notice tone="warn" className="mt-3" role="status">
+          {summary.remaining > 0 ? `${formatNPR(summary.remaining)} is still missing.` : `That is ${formatNPR(Math.abs(summary.remaining))} too much.`} The bill is {formatNPR(summary.total)}.
+        </Notice>
+      )}
+      {payerMode === "multiple" && dirty && (
+        <LoadingButton fullWidth className="mt-3" loading={saving} loadingText="Saving..." disabled={!summary.isExact} onClick={() => handleSave()}>
+          Save who paid
+        </LoadingButton>
+      )}
+
+      {participants.length > 1 && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            if (payerMode === "single") {
+              setDirty(true);
+              setPayerMode("multiple");
+            } else {
+              // Nobody is chosen until someone is tapped.
+              setDirty(true);
+              setSinglePayerId("");
+              setPayerMode("single");
+            }
+          }}
+          className="mt-3 min-h-12 text-base font-bold text-leaf-dark underline underline-offset-4"
+        >
+          {payerMode === "single" ? "More than one person paid" : "Only one person paid"}
+        </button>
+      )}
+    </section>
   );
 }

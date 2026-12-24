@@ -1,184 +1,110 @@
 /**
- * @fileoverview About Us Page
- * @description Showcases the BaadFaad team and mission. Displays:
- *              - Team member cards with initials, names, and roles
- *              - "Why BaadFaad" bullet points with check-circle icons
- *              - Clash-A-Thon 2026 context section
- *              - CTA to start splitting
- *              Wrapped in the landing Topbar and Footer layout.
- *
+ * @fileoverview About page: who built BaadFaad, why, and the team.
  * @module pages/landing/AboutUs
  */
-import { FaArrowRight, FaCheckCircle } from "react-icons/fa";
+import { Link } from "react-router-dom";
 import Footer from "../../components/layout/landing/Footer";
 import Topbar from "../../components/layout/landing/Topbar";
+import { Face } from "../../components/common/kit";
 
 const teamMembers = [
-  { name: "Kushal Jamarkattel", role: "Team Lead & Frontend", initials: "JK" },
-  { name: "Samana Upreti", role: "UI/UX Designer", initials: "SU" },
-  { name: "Regan Karki", role: "Business & QA", initials: "RK" },
-  { name: "Rojesh Thapa", role: "Backend Developer", initials: "RT" },
-  { name: "Ujjwal Timsina", role: "Database & Logic", initials: "UT" },
+  { name: "Kushal Jamarkattel", role: "Team Lead & Frontend" },
+  { name: "Samana Upreti", role: "UI/UX Designer" },
+  { name: "Regan Karki", role: "Business & QA" },
+  { name: "Rojesh Thapa", role: "Backend Developer" },
+  { name: "Ujjwal Timsina", role: "Database & Logic" },
 ];
+
+const wrap = "mx-auto w-full max-w-6xl";
+const bigLink = "flex min-h-15 items-center justify-center rounded-2xl px-8 text-lg font-bold";
 
 export default function AboutUs() {
   return (
-    <div className="min-h-screen bg-zinc-100">
+    <div className="min-h-screen bg-white">
       <Topbar />
-
-      <main className="px-6 pb-16 pt-8 sm:px-10 lg:px-16">
-        <section className="mx-auto w-full max-w-6xl">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
+      <main>
+        <section className="bg-marigold px-4 py-12 sm:px-6 lg:py-20">
+          <div className={`${wrap} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
             <div>
-              <span className="inline-flex items-center rounded-full bg-emerald-100 px-4 py-1 text-xs font-semibold tracking-wider text-emerald-800">
-                A SOCIAL SPLITTING APP FOR 2026
-              </span>
-
-              <h1 className="mt-6 text-5xl font-semibold leading-tight text-slate-900 sm:text-6xl">
-                Built by 
-                <br />
-                <span className="text-emerald-700">Students.</span>
-                <br />
-                For Real <br />
-                <span className="text-emerald-700"></span>Tables.
-              </h1>
-
-              <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-700">
-                From the halls of student innovation at College to every dining
-                table in Nepal. We&apos;re redefining how shared moments are
-                split fair.
+              <h1 className="text-[clamp(3rem,11vw,5rem)] leading-[0.95]! font-extrabold!">Built by Students. For real tables.</h1>
+              <p className="mt-6 max-w-xl text-lg">
+                From the halls of student innovation at College to every dining table in Nepal. We&apos;re redefining how shared moments are split fair.
               </p>
-
-              <button
-                type="button"
-                className="mt-8 inline-flex items-center gap-2 rounded-full bg-emerald-400 px-7 py-3 text-sm font-semibold text-slate-900 shadow-lg shadow-emerald-300/50 transition hover:bg-emerald-300"
-              >
-                Join the Beta <FaArrowRight className="text-xs" />
-              </button>
+              <Link to="/login" className={`${bigLink} mt-8 bg-ink text-white hover:bg-leaf-dark sm:w-fit`}>Join the beta</Link>
             </div>
+            <figure>
+              <img
+                src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1200&q=80"
+                alt="Students collaborating at a table"
+                className="aspect-video w-full rounded-3xl bg-marigold-soft object-cover"
+              />
+              <blockquote className="mt-5 text-lg font-medium">
+                “It started as a hackathon project, but we quickly realized we were solving a friction every group of friends in Itahari faces daily.”
+              </blockquote>
+            </figure>
+          </div>
+        </section>
 
-            <div className="justify-self-center lg:justify-self-end">
-              <div className="relative aspect-video w-full max-w-2xl overflow-hidden rounded-4xl bg-linear-to-br from-emerald-100 via-zinc-100 to-indigo-100 p-4">
-                <div className="relative h-full overflow-hidden rounded-[1.4rem]">
-                  <img
-                    src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1200&q=80"
-                    alt="Students collaborating at a table"
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-linear-to-br from-emerald-100/55 via-white/45 to-indigo-100/65" />
-
-                  <div className="absolute bottom-4 left-4 right-4 rounded-[1.3rem] bg-white/95 p-4 shadow-lg">
-                    <div className="absolute bottom-6 left-0 top-6 w-1 rounded-full bg-emerald-400" />
-                    <p className="pl-4 text-sm font-semibold leading-relaxed text-slate-800">
-                      &ldquo;It started as a hackathon project, but we quickly
-                      realized we were solving a friction every group of friends
-                      in Itahari faces daily.&rdquo;
-                    </p>
-                  </div>
-                </div>
-              </div>
+        <section className="px-4 py-16 sm:px-6 lg:py-20">
+          <div className={`${wrap} grid gap-6 lg:grid-cols-[1fr_2fr]`}>
+            <h2 className="text-4xl">Origin story</h2>
+            <div className="max-w-2xl space-y-4 text-lg">
+              <p>
+                BaadFaad was born out of a simple observation during busy hostels in Nepal: splitting bills after meals is awkward and time-consuming. Conversations at the end of every table became tense.
+              </p>
+              <p>
+                During the Clash-A-Thon 2026, we decided to tackle this exact friction head-on. We built a fast, student-centered app that turns confusion into clarity.
+              </p>
             </div>
           </div>
+        </section>
 
-          <section className="mt-16 grid grid-cols-1 gap-8 lg:grid-cols-[230px_1fr]">
-            <h2 className="flex items-center gap-3 text-2xl font-semibold text-slate-900">
-              <span className="h-px w-10 bg-emerald-400" />
-              Origin Story
-            </h2>
-            <div className="space-y-4 text-slate-700">
-              <p>
-                BaadFaad was born out of a simple observation during busy
-                hostels in Nepal: splitting bills after meals is awkward and
-                time-consuming. Conversations at the end of every table became
-                tense.
-              </p>
-              <p>
-                During the Clash-A-Thon 2026, we decided to tackle this exact
-                friction head-on. We built a fast, student-centered app that
-                turns confusion into clarity.
-              </p>
-            </div>
-          </section>
-
-          <section className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
-            <article className="rounded-3xl bg-white p-7 shadow-sm">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-500">
-                <FaCheckCircle />
-              </span>
-              <h3 className="text-2xl font-semibold text-slate-900">Our Mission</h3>
-              <p className="mt-3 text-slate-700">
-                Remove financial awkwardness from friendships. We believe no one
-                should lose a bond over the way a bill is divided.
+        <section className="bg-page px-4 py-16 sm:px-6 lg:py-20">
+          <div className={`${wrap} grid gap-10 md:grid-cols-2`}>
+            <article>
+              <h2 className="text-3xl">Our mission</h2>
+              <p className="mt-3 text-lg text-muted">
+                Remove financial awkwardness from friendships. We believe no one should lose a bond over the way a bill is divided.
               </p>
             </article>
-
-            <article className="rounded-3xl bg-white p-7 shadow-sm">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-500">
-                <FaCheckCircle />
-              </span>
-              <h3 className="text-2xl font-semibold text-slate-900">Our Vision</h3>
-              <p className="mt-3 text-slate-700">
-                Make every shared meal effortless in Nepal. We&apos;re building
-                the infrastructure for a seamless social economy.
+            <article>
+              <h2 className="text-3xl">Our vision</h2>
+              <p className="mt-3 text-lg text-muted">
+                Make every shared meal effortless in Nepal. We&apos;re building the infrastructure for a seamless social economy.
               </p>
             </article>
-          </section>
+          </div>
+        </section>
 
-          <section className="mt-16 text-center">
-            <h2 className="text-4xl font-semibold text-slate-900">
-              Meet the <span className="text-emerald-700">Minds</span>
-            </h2>
-            <p className="mt-2 text-sm text-slate-700">
-              The team that crafted thought into digital code.
-            </p>
-
-            <div className="mt-9 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
-              {teamMembers.map((member, index) => (
-                <article key={member.name} className="text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-linear-to-br from-slate-700 to-slate-900 text-sm font-semibold text-white shadow">
-                    {member.initials}
-                  </div>
-                  <h3 className="mt-3 text-sm font-semibold text-slate-900">
-                    {member.name}
-                  </h3>
-                  <p
-                    className={`text-[11px] font-semibold tracking-wide ${
-                      index % 2 === 0 ? "text-emerald-800" : "text-violet-700"
-                    }`}
-                  >
-                    {member.role}
-                  </p>
-                </article>
+        <section className="px-4 py-16 sm:px-6 lg:py-20">
+          <div className={wrap}>
+            <h2 className="text-4xl">Meet the minds</h2>
+            <p className="mt-2 text-lg text-muted">The team that crafted thought into digital code.</p>
+            <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {teamMembers.map((m) => (
+                <li key={m.name} className="flex items-center gap-4">
+                  <Face name={m.name} size="lg" />
+                  <span>
+                    <span className="block text-lg font-bold leading-snug">{m.name}</span>
+                    <span className="block text-base text-muted">{m.role}</span>
+                  </span>
+                </li>
               ))}
-            </div>
-          </section>
+            </ul>
+          </div>
+        </section>
 
-          <section className="mt-16 rounded-4xl bg-linear-to-r from-slate-950 via-slate-900 to-indigo-950 px-8 py-12 text-center shadow-xl">
-            <h2 className="text-4xl font-semibold text-white">
-              Ready to split smarter?
-            </h2>
-            <p className="mx-auto mt-3 max-w-2xl text-slate-500">
-              Join thousands of students in Nepal who are saving friendships one
-              dinner bill at a time.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-              <button
-                type="button"
-                className="rounded-full bg-emerald-400 px-7 py-3 text-sm font-semibold text-slate-900 transition hover:bg-emerald-300"
-              >
-                Join Beta
-              </button>
-              <button
-                type="button"
-                className="rounded-full border border-white/30 px-7 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
-              >
-                Contact Us
-              </button>
-            </div>
-          </section>
+        <section className="bg-leaf-dark px-4 py-16 text-center text-white sm:px-6">
+          <h2 className="text-4xl">Ready to split smarter?</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-lg">
+            Join thousands of students in Nepal who are saving friendships one dinner bill at a time.
+          </p>
+          <div className="mx-auto mt-7 flex max-w-md flex-col justify-center gap-3 sm:flex-row">
+            <Link to="/login" className={`${bigLink} bg-marigold text-ink hover:brightness-95`}>Join the beta</Link>
+            <Link to="/contact" className={`${bigLink} border-2 border-white/60 hover:bg-white/10`}>Contact us</Link>
+          </div>
         </section>
       </main>
-
       <Footer />
     </div>
   );

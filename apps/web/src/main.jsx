@@ -10,6 +10,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { isBigText, setBigText } from './utills/textSize'
+
+if (isBigText()) setBigText(true)
 
 if (import.meta.env.VITE_ENABLE_TAWK === 'true') {
   const script = document.createElement('script')

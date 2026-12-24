@@ -1,33 +1,12 @@
 /**
- * @fileoverview Split Calculated / Item Selection Page
- * @description Interactive page where each participant selects the items they
- *              consumed from the bill. Features a "Smart Guilt Calculator" that
- *              shows a humorous fairness score based on selection honesty.
- *              The host triggers the final split calculation; non-host users
- *              wait. Supports real-time sync via Socket.IO.
- *              Uses the Dashboard SideBar + TopBar layout.
- *
+ * @fileoverview Step 5 of splitting a bill: what you pay or get, and who pays who.
+ *               Extras (labels, round numbers, big spender) are folded away.
  * @module pages/split/SplitCalculated
  */
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
-import {
-  FaFire,
-  FaReceipt,
-  FaArchive,
-  FaPlus,
-  FaTimes,
-  FaCalculator,
-  FaSpinner,
-  FaCheckCircle,
-  FaHourglassHalf,
-  FaTimesCircle,
-  FaClock,
-  FaBolt,
-  FaArrowRight,
-} from "react-icons/fa";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import { FaCheckCircle, FaChevronDown, FaClock, FaTrophy } from "react-icons/fa";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
 import api from "../../config/config";
@@ -35,14 +14,22 @@ import toast from "react-hot-toast";
 import useSessionSocket, { useSplitEvents } from "../../hooks/useSessionSocket";
 import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
-import { StatusBadge } from "../../components/common/primitives";
-import { queryParam } from "../../utills/helper";
+import { SkeletonCard, StatusBadge } from "../../components/common/primitives";
+import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
+import LoadingButton from "../../components/common/LoadingButton";
+import TransferList from "../../components/split/TransferList";
+import { listNames } from "../../utills/balance";
+import { buildPath, queryParam } from "../../utills/helper";
+
+const WALLETS = [
+  { id: "esewa", name: "eSewa", logo: esewaLogo },
+  { id: "khalti", name: "Khalti", logo: khaltiLogo },
+];
 
 export default function SplitCalculated() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [cleanRoundMode, setCleanRoundMode] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState("esewa");
   const [tags, setTags] = useState(["Dinner", "Fuel", "Night Out", "Movies", "Travel"]);
@@ -51,6 +38,7 @@ export default function SplitCalculated() {
   const [showAddTag, setShowAddTag] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [finishing, setFinishing] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
 
   const [split, setSplit] = useState(null);
 
@@ -78,7 +66,7 @@ export default function SplitCalculated() {
         }
       }
     } catch {
-      toast.error("Failed to load split data", { id: "load-split" });
+      toast.error("We could not load this bill", { id: "load-split" });
     }
   }, [splitId]);
 
@@ -176,10 +164,8 @@ export default function SplitCalculated() {
     const netBalance = b.netBalance !== undefined ? b.netBalance : (amountPaid - share);
     const balanceDue = netBalance < 0 ? Number(b.reimbursementRemaining ?? Math.abs(netBalance)) : 0;
     const paymentStatus = b.paymentStatus || (netBalance >= 0 ? "paid" : "unpaid");
-    const initials = name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2);
     return {
       name,
-      initials,
       share,
       amountPaid,
       netBalance,
@@ -188,10 +174,6 @@ export default function SplitCalculated() {
     };
   });
 
-  // Count settled vs pending
-  const settledCount = participants.filter((p) => p.balanceDue <= 0).length;
-  const pendingCount = participants.length - settledCount;
-
   const saveTags = async (next) => {
     const before = selectedTags;
     setSelectedTags(next);
@@ -199,7 +181,7 @@ export default function SplitCalculated() {
       await api.put(`/splits/${splitId}`, { notes: next.join(", ") });
     } catch {
       setSelectedTags(before);
-      toast.error("Could not save tags");
+      toast.error("Could not save the label");
     }
   };
 
@@ -224,7 +206,7 @@ export default function SplitCalculated() {
     setFinishing(true);
     try {
       await api.post(`/splits/${split._id}/finalize`);
-      toast.success("Split archived!");
+      toast.success("Bill finished");
 
       // Host with a group → navigate to group settlement page
       if (isHost && type === "group" && groupId) {
@@ -233,7 +215,7 @@ export default function SplitCalculated() {
         navigate("/dashboard");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to finalize split. Please try again.");
+      toast.error(err?.response?.data?.message || "Could not finish the bill. Please try again.");
     } finally {
       setFinishing(false);
     }
@@ -267,481 +249,185 @@ export default function SplitCalculated() {
     navigate(`/payment?${params.toString()}`);
   };
 
+  const owedTo = listNames(settlements.filter((t) => normalizeId(t.fromParticipantId) === myRowId && Number(t.remainingAmount) > 0).map((t) => t.toName));
+  const stillToGet = settlements
+    .filter((t) => Boolean(myRowId) && normalizeId(t.toParticipantId) === myRowId)
+    .reduce((sum, t) => sum + Number(t.remainingAmount || 0), 0);
+
+  if (!split) {
+    return (
+      <DashboardShell hideBottomNav backTo="/dashboard">
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={5} />
+      </DashboardShell>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen bg-zinc-50">
-      <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-      <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
+    <DashboardShell hideBottomNav backTo={buildPath("/split/breakdown", { splitId, sessionId, type, groupId })}>
+      <FlowSteps step={5} />
 
-      <main className="ml-0 flex-1 px-4 py-6 pt-24 md:ml-56 md:px-8 md:pt-8 sm:mt-10">
-        <div className="mx-auto max-w-5xl">
-          {/* Header */}
-          <div className="mb-6 flex flex-col items-start gap-4 md:flex-row md:items-start md:justify-between">
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900 md:text-3xl">
-                Split Calculated!
-              </h1>
-              <p className="mt-2 text-sm text-slate-500 md:text-base">
-                Your group expenses are ready to be settled.
+      {split.settlementError ? (
+        <>
+          <PageTitle title="Who pays who" />
+          <Notice tone="warn" role="alert">{split.settlementError}. The person who made this bill needs to fix it.</Notice>
+        </>
+      ) : (
+        <>
+          <section className={`rounded-3xl p-6 text-center text-white ${myDue > 0 ? "bg-chilli" : "bg-leaf"}`}>
+            <h1 className="text-2xl">
+              {myDue > 0 ? `You pay ${owedTo || "your friends"}` : stillToGet > 0 ? "You will get back" : "You are all done"}
+            </h1>
+            {myDue > 0 || stillToGet > 0 ? (
+              <p className="mt-1 font-display text-5xl font-bold wrap-break-word">{formatNPR(myDue > 0 ? myDue : stillToGet)}</p>
+            ) : (
+              <FaCheckCircle className="mx-auto my-3 text-6xl" aria-hidden="true" />
+            )}
+            {myEntry && (
+              <p className="mt-2 text-base">
+                Your share is {formatNPR(myShare)}. {myPaid > 0 ? `You paid ${formatNPR(myPaid)} at the shop.` : "You paid nothing at the shop."}
               </p>
-            </div>
-            <div className="w-full rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-4 py-2 text-center md:w-auto md:px-5 md:py-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Total Bill Amount
-              </p>
-              <p className="mt-1 text-xl font-semibold text-slate-900 md:text-2xl">
-                {formatNPR(totalAmount)}
-              </p>
-            </div>
-          </div>
+            )}
+          </section>
 
-          {/* Table Timer Card */}
-          {timerRunning && (
-            <div className="mb-6 rounded-2xl border border-indigo-200 bg-linear-to-r from-indigo-50 to-violet-50 p-4 shadow-sm md:rounded-3xl md:p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-200 text-indigo-600">
-                    <FaClock className="text-xl" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-semibold text-slate-900">Split Timer</h3>
-                      <FaBolt className="text-amber-500" />
-                    </div>
-                    <p className="text-xs text-slate-600 md:text-sm">
-                      {getTimerMessage(elapsedSeconds)}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-3xl font-semibold tabular-nums text-indigo-600 md:text-4xl">
-                    {formatTimer(elapsedSeconds)}
-                  </p>
-                  <p className="text-xs font-medium text-slate-500">Total time</p>
-                </div>
+          {myDue > 0 && (
+            <section className="card">
+              <h2 className="text-xl">How do you want to pay?</h2>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {WALLETS.map((w) => (
+                  <Choice key={w.id} title={w.name} selected={selectedPayment === w.id} onClick={() => setSelectedPayment(w.id)}>
+                    <img src={w.logo} alt="" className="h-11 w-11 shrink-0 object-contain" />
+                  </Choice>
+                ))}
               </div>
-            </div>
+              <p className="mt-3 text-sm text-muted">Paid in cash? Tell {owedTo || "your friend"}, and they can mark it as paid.</p>
+            </section>
           )}
 
-          {/* Big Spender and Clean Round Mode - Side by Side */}
-          <div className="mb-6 grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
-            {/* Big Spender Card */}
-            <div className="rounded-2xl border border-amber-200 bg-linear-to-br from-amber-50 to-orange-50 p-4 shadow-sm md:rounded-3xl md:p-6">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-200 text-orange-600 md:h-12 md:w-12">
-                  <FaFire className="text-xl md:text-2xl" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-semibold text-slate-900">
-                      Big Spender <FaFire className="inline text-orange-500" />
-                    </h3>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600 md:text-sm">
-                    {bigSpenderName
-                      ? `${bigSpenderName} covered ${formatNPR(bigSpenderPaid)} of the ${formatNPR(totalAmount)} bill`
-                      : "No data yet"}
-                  </p>
-                  <span className="mt-2 inline-block rounded-full bg-amber-200 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-amber-800 md:px-3">
-                    VIP CONTRIBUTOR
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Clean Round Mode */}
-            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <FaCalculator className="text-emerald-600 text-lg" />
-                    <h3 className="text-base font-semibold text-slate-900">
-                      Clean Round Mode
-                    </h3>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500 md:text-sm">
-                    Automatically round decimals to nearest 10 for easier calculations.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCleanRoundMode(!cleanRoundMode)}
-                  className={`relative h-8 w-14 shrink-0 rounded-full transition ${
-                    cleanRoundMode ? "bg-emerald-400" : "bg-zinc-300"
-                  }`}
-                >
-                  <div
-                    className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow-md transition ${
-                      cleanRoundMode ? "right-1" : "left-1"
-                    }`}
-                  ></div>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Tag This Outing */}
-          {isHost && (
-          <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-            <div className="mb-4 flex items-center gap-2">
-              <FaReceipt className="text-slate-500" />
-              <h2 className="text-base font-semibold text-slate-900 md:text-lg">Tag This Outing</h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => handleToggleTag(tag)}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                    selectedTags.includes(tag)
-                      ? "bg-emerald-400 text-slate-900"
-                      : "border border-zinc-300 bg-white text-slate-600 hover:bg-zinc-50"
-                  }`}
-                >
-                  {tag}
-                </button>
-              ))}
-              {!showAddTag ? (
-                <button
-                  type="button"
-                  onClick={() => setShowAddTag(true)}
-                  className="rounded-full border border-dashed border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-slate-500 transition hover:border-emerald-400 hover:text-emerald-600"
-                >
-                  + Add New
-                </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleAddNewTag()}
-                    placeholder="Tag name"
-                    className="w-32 rounded-full border border-emerald-400 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddNewTag}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400 text-white transition hover:bg-emerald-500"
-                  >
-                    <FaPlus className="text-xs" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAddTag(false);
-                      setNewTag("");
-                    }}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-200 text-slate-600 transition hover:bg-zinc-300"
-                  >
-                    <FaTimes className="text-xs" />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          )}
-
-          {/* Your Summary Card */}
-          <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-            <h2 className="text-base font-semibold text-slate-900 md:text-lg mb-3 flex items-center gap-2">
-              <FaCalculator className="text-emerald-600" />
-              Your Summary
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-              <div className="rounded-xl bg-zinc-50 p-3.5 border border-zinc-100">
-                <p className="text-xs text-slate-500 font-medium">Your Share</p>
-                <p className="mt-1 text-base font-bold text-slate-900">{formatNPR(myShare)}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">What you consumed/owe</p>
-              </div>
-              <div className="rounded-xl bg-zinc-50 p-3.5 border border-zinc-100">
-                <p className="text-xs text-slate-500 font-medium">You Paid</p>
-                <p className="mt-1 text-base font-bold text-emerald-600">{formatNPR(myPaid)}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">Contributed to merchant</p>
-              </div>
-              <div
-                className={`rounded-xl p-3.5 border ${
-                  myNet > 0
-                    ? "bg-emerald-50/80 border-emerald-200"
-                    : myNet < 0
-                    ? "bg-rose-50/80 border-rose-200"
-                    : "bg-zinc-50 border-zinc-100"
-                }`}
-              >
-                <p className="text-xs font-semibold text-slate-600">
-                  {myNet > 0 ? "You Receive" : myNet < 0 ? "You Still Owe" : "Net Balance"}
-                </p>
-                <p
-                  className={`mt-1 text-base font-bold ${
-                    myNet > 0
-                      ? "text-emerald-700"
-                      : myNet < 0
-                      ? "text-rose-700"
-                      : "text-slate-700"
-                  }`}
-                >
-                  {myNet > 0
-                    ? `+${formatNPR(myReceivable)}`
-                    : myNet < 0
-                    ? `-${formatNPR(myDue)}`
-                    : "Settled (Rs. 0)"}
-                </p>
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  {myNet > 0 ? "From group members" : myNet < 0 ? "To group members" : "Fully balanced"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Payment Methods */}
-          <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FaReceipt className="text-slate-500" />
-                <h2 className="text-base font-semibold text-slate-900 md:text-lg">Payment Methods</h2>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-500">Your Payable Due</p>
-                <p
-                  className={`text-sm font-bold ${
-                    myDue > 0 ? "text-rose-700" : "text-emerald-600"
-                  }`}
-                >
-                  {myDue > 0 ? formatNPR(myDue) : "Rs. 0 (Clear)"}
-                </p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <button
-                type="button"
-                onClick={() => setSelectedPayment("esewa")}
-                className={`rounded-2xl border-2 py-6 text-center transition ${
-                  selectedPayment === "esewa"
-                    ? "border-green-400 bg-green-50"
-                    : "border-zinc-200 bg-zinc-50 hover:border-green-300"
-                }`}
-              >
-                <div className="mb-2 flex items-center justify-center">
-                  <img src={esewaLogo} alt="eSewa" className="h-8 w-8 object-contain md:h-10 md:w-10" />
-                </div>
-                <p className="text-sm font-semibold text-slate-900">eSewa</p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedPayment("khalti")}
-                className={`rounded-2xl border-2 py-6 text-center transition ${
-                  selectedPayment === "khalti"
-                    ? "border-purple-400 bg-purple-50"
-                    : "border-zinc-200 bg-zinc-50 hover:border-purple-300"
-                }`}
-              >
-                <div className="mb-2 flex items-center justify-center">
-                  <img src={khaltiLogo} alt="Khalti" className="h-8 w-8 object-contain md:h-10 md:w-10" />
-                </div>
-                <p className="text-sm font-semibold text-slate-900">Khalti</p>
-              </button>
-            </div>
-            {myDue > 0 ? (
-              <button
-                type="button"
-                onClick={handleProceedToPay}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 md:px-8 md:py-4 md:text-base cursor-pointer"
-              >
-                ⚡ PROCEED TO PAY {formatNPR(myDue)}
-              </button>
-            ) : myNet > 0 ? (
-              <div className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-6 py-3 text-sm font-semibold text-emerald-800">
-                <FaCheckCircle className="text-emerald-600" />
-                You are owed {formatNPR(myReceivable)} — no payment needed from you!
-              </div>
+          <section aria-labelledby="who">
+            <h2 id="who" className="mb-3 text-2xl">Who pays who</h2>
+            {settlements.length === 0 ? (
+              <div className="card text-center text-base">Everyone paid their own part. Nobody owes anything.</div>
             ) : (
-              <div className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-zinc-100 border border-zinc-200 px-6 py-3 text-sm font-semibold text-slate-600">
-                <FaCheckCircle className="text-emerald-600" />
-                You are all settled up!
-              </div>
+              <TransferList transfers={settlements} myRowId={myRowId} />
             )}
-          </div>
+          </section>
+        </>
+      )}
 
-          {/* Directed Settlements ("Who Pays Whom") */}
-          <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FaReceipt className="text-slate-500" />
-                <h2 className="text-base font-semibold text-slate-900 md:text-lg">
-                  Settlements: Who Pays Whom
-                </h2>
-              </div>
-              <span className="text-xs font-semibold text-slate-500">
-                {settlements.length} transfer{settlements.length === 1 ? "" : "s"}
-              </span>
-            </div>
+      <details className="card group">
+        <summary className="flex min-h-12 items-center justify-between gap-3 text-lg font-bold">
+          See the details
+          <FaChevronDown className="shrink-0 text-leaf transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="mt-4 space-y-6 border-t border-line pt-4">
+          <p className="flex justify-between gap-3 text-lg font-bold"><span>The whole bill</span><span>{formatNPR(totalAmount)}</span></p>
 
-            {split?.settlementError ? (
-              <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">
-                {split.settlementError}. The host needs to correct the split.
-              </p>
-            ) : settlements.length === 0 ? (
-              <div className="rounded-xl bg-zinc-50 border border-zinc-100 py-6 text-center text-sm text-slate-500">
-                🎉 Everyone has contributed exactly their share! No transfers needed.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {settlements.map((s, idx) => {
-                  const isUserPayer =
-                    Boolean(myRowId) && normalizeId(s.fromParticipantId) === myRowId;
-                  const isUserReceiver =
-                    Boolean(myRowId) && normalizeId(s.toParticipantId) === myRowId;
-
-                  return (
-                    <div
-                      key={idx}
-                      className={`flex items-center justify-between rounded-xl border p-3.5 transition ${
-                        isUserPayer
-                          ? "bg-rose-50/70 border-rose-200"
-                          : isUserReceiver
-                          ? "bg-emerald-50/70 border-emerald-200"
-                          : "bg-zinc-50 border-zinc-200"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-slate-900">
-                          {isUserPayer ? "You" : s.fromName}
-                        </span>
-                        <span className="text-xs text-slate-500">pays</span>
-                        <span className="font-semibold text-sm text-slate-900">
-                          {isUserReceiver ? "You" : s.toName}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`text-sm font-bold ${
-                            isUserPayer
-                              ? "text-rose-700"
-                              : isUserReceiver
-                              ? "text-emerald-700"
-                              : "text-slate-900"
-                          }`}
-                        >
-                          {formatNPR(s.amount)}
-                        </span>
-                        {isUserPayer && (
-                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                            You Owe
-                          </span>
-                        )}
-                        {isUserReceiver && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            Owes You
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Settlement Breakdown */}
-          <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
-            <div className="mb-5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FaReceipt className="text-slate-500" />
-                <h2 className="text-base font-semibold text-slate-900 md:text-lg">
-                  Participants Breakdown
-                </h2>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-emerald-600 md:text-sm">
-                  {settledCount} Settled
+          <ul className="divide-y divide-line">
+            {participants.map((p, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-3 py-3">
+                <Face name={p.name} />
+                <span className="min-w-0 flex-1 basis-32">
+                  <span className="block text-base font-bold wrap-break-word">{p.name}</span>
+                  <span className="block text-sm text-muted">Share {formatNPR(p.share)}, paid {formatNPR(p.amountPaid)} at the shop</span>
                 </span>
-                {pendingCount > 0 && (
-                  <span className="text-xs font-semibold text-red-500 md:text-sm">
-                    {pendingCount} Pending
-                  </span>
+                <StatusBadge status={p.balanceDue > 0 ? p.paymentStatus : "settled"} />
+              </li>
+            ))}
+          </ul>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={cleanRoundMode}
+            onClick={() => setCleanRoundMode(!cleanRoundMode)}
+            className="flex min-h-14 w-full items-center justify-between gap-4 text-left"
+          >
+            <span>
+              <span className="block text-base font-bold">Show round numbers</span>
+              <span className="block text-sm text-muted">Shows shares to the nearest रु 10. What people pay stays exact.</span>
+            </span>
+            <span aria-hidden="true" className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${cleanRoundMode ? "bg-leaf" : "bg-[#8fa59b]"}`}>
+              <span className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-[left] ${cleanRoundMode ? "left-7" : "left-1"}`} />
+            </span>
+          </button>
+
+          {bigSpenderName && (
+            <p className="flex items-center gap-3 rounded-2xl bg-marigold-soft p-4 text-base">
+              <FaTrophy className="shrink-0 text-2xl text-[#8a5c00]" aria-hidden="true" />
+              <span><strong>Big spender:</strong> {bigSpenderName} paid {formatNPR(bigSpenderPaid)}.</span>
+            </p>
+          )}
+
+          {timerRunning && (
+            <p className="flex items-center gap-3 text-base">
+              <FaClock className="shrink-0 text-2xl text-leaf" aria-hidden="true" />
+              <span><strong>{formatTimer(elapsedSeconds)}</strong> {getTimerMessage(elapsedSeconds)}</span>
+            </p>
+          )}
+
+          {isHost && (
+            <div>
+              <h3 className="text-lg">What was this for?</h3>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={selectedTags.includes(tag)}
+                    onClick={() => handleToggleTag(tag)}
+                    className={`min-h-12 rounded-full border-2 px-4 text-base font-medium ${selectedTags.includes(tag) ? "border-leaf bg-mint-soft font-bold" : "border-line"}`}
+                  >
+                    {tag}
+                  </button>
+                ))}
+                {!showAddTag && (
+                  <button type="button" onClick={() => setShowAddTag(true)} className="min-h-12 rounded-full px-4 text-base font-bold text-leaf-dark underline underline-offset-4">
+                    Add another
+                  </button>
                 )}
               </div>
+              {showAddTag && (
+                <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); handleAddNewTag(); }}>
+                  <input type="text" aria-label="New label" value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder="Birthday" className="field min-w-0" autoFocus />
+                  <LoadingButton type="submit" variant="secondary">Add</LoadingButton>
+                </form>
+              )}
             </div>
-            <div className="space-y-2 md:space-y-3">
-              {participants.map((p, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 md:px-4 md:py-3"
-                >
-                  <div className="flex items-center gap-2 md:gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700 md:h-10 md:w-10 md:text-sm">
-                      {p.initials}
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-slate-900 md:text-sm">
-                        {p.name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Share: {formatNPR(p.share)} &bull; Paid: {formatNPR(p.amountPaid)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 md:flex-row md:items-center md:gap-3">
-                    <div className="text-right">
-                      <p
-                        className={`text-xs font-bold ${
-                          p.netBalance > 0
-                            ? "text-emerald-600"
-                            : p.netBalance < 0
-                            ? "text-rose-700"
-                            : "text-slate-500"
-                        }`}
-                      >
-                        {p.netBalance > 0
-                          ? `+${formatNPR(p.netBalance)} (Receives)`
-                          : p.netBalance < 0 && p.balanceDue > 0
-                          ? `-${formatNPR(p.balanceDue)} (Owes)`
-                          : p.netBalance < 0
-                          ? "Paid back"
-                          : "Settled"}
-                      </p>
-                    </div>
-                    <StatusBadge status={p.paymentStatus} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Finish & Archive Button */}
-          {isHost ? (
-          <div className="mb-6">
-            <button
-              type="button"
-              onClick={handleFinish}
-              disabled={finishing}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-6 py-3 text-base font-semibold text-slate-900 shadow-lg shadow-emerald-300/40 transition hover:bg-emerald-500 md:px-8 md:py-4 md:text-lg disabled:opacity-50"
-            >
-              {finishing ? <FaSpinner className="animate-spin" /> : <FaArchive />}
-              FINISH & ARCHIVE
-            </button>
-            <p className="mt-3 text-center text-xs text-slate-500">
-              Archiving will save this split to your history and notify unpaid members.
-            </p>
-          </div>
-          ) : (
-          <div className="mb-6">
-            <button
-              type="button"
-              onClick={() => navigate("/dashboard")}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-base font-semibold text-slate-800 transition hover:bg-zinc-50 md:px-8 md:py-4"
-            >
-              Back to dashboard
-            </button>
-            <p className="mt-3 text-center text-xs text-slate-500">
-              The host will archive this split once everyone is settled.
-            </p>
-          </div>
           )}
         </div>
-      </main>
-    </div>
+      </details>
+
+      {isHost && split.status !== "finalized" && (
+        <div className={myDue > 0 ? "card" : "text-center"}>
+          {myDue > 0 && (
+            <LoadingButton fullWidth variant="outline" loading={finishing} onClick={() => setConfirmFinish(true)}>Finish this bill</LoadingButton>
+          )}
+          <p className="mt-2 text-sm text-muted">Finishing locks the bill so it cannot be changed. You can still mark people as paid.</p>
+        </div>
+      )}
+
+      {confirmFinish && (
+        <Dialog title="Finish this bill?" onClose={() => setConfirmFinish(false)}>
+          <p className="text-base">After this, nobody can change the bill or the shares. You can still mark people as paid.</p>
+          <div className="mt-5 grid gap-3">
+            <LoadingButton fullWidth size="lg" onClick={() => { setConfirmFinish(false); handleFinish(); }}>Yes, finish it</LoadingButton>
+            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmFinish(false)}>Not yet</LoadingButton>
+          </div>
+        </Dialog>
+      )}
+
+      <ActionBar>
+        {myDue > 0 && !split.settlementError ? (
+          <LoadingButton fullWidth size="lg" onClick={handleProceedToPay}>
+            Pay {formatNPR(myDue)} with {WALLETS.find((w) => w.id === selectedPayment).name}
+          </LoadingButton>
+        ) : isHost && split.status !== "finalized" ? (
+          <LoadingButton fullWidth size="lg" loading={finishing} loadingText="Finishing..." onClick={() => setConfirmFinish(true)}>Finish this bill</LoadingButton>
+        ) : (
+          <LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>
+        )}
+      </ActionBar>
+    </DashboardShell>
   );
 }

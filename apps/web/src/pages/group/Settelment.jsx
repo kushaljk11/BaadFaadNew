@@ -1,13 +1,8 @@
 /**
- * @fileoverview Settlement Page
- * @description Authoritative settlement and reimbursement ledger for a group's splits.
- *              Strictly separates:
- *              1. Expense Share (Obligation)
- *              2. Merchant Contribution (Who originally paid the bill)
- *              3. Directed Reimbursement Settlements (Debts between debtors and creditors)
- *              Allows host/creditor to record manual/cash repayments with zero overpayment.
- *              Provides real-time Socket.IO synchronization and immutable payment history.
- *
+ * @fileoverview One group: who still pays who, and every payment made so far.
+ *               Money paid at the shop and money paid back between friends are
+ *               separate records. The group's owner, or whoever is owed, can
+ *               mark money as received; never more than what is left.
  * @module pages/group/Settlement
  */
 import { useState, useEffect, useMemo, useCallback } from "react";
@@ -15,30 +10,17 @@ import { useNavigate, useParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import api from "../../config/config";
 import toast from "react-hot-toast";
-import {
-  FaSpinner,
-  FaFileExport,
-  FaArrowRight,
-  FaCheckCircle,
-  FaPaperPlane,
-  FaRegClock,
-  FaReceipt,
-  FaCreditCard,
-  FaMoneyBillWave,
-  FaHistory,
-  FaTimes,
-  FaInfoCircle,
-} from "react-icons/fa";
+import { FaBell, FaCheckCircle, FaPrint } from "react-icons/fa";
+import { ErrorBanner, SkeletonCard, StatusBadge } from "../../components/common/primitives";
+import { Dialog, Face, Notice, PageTitle, Progress } from "../../components/common/kit";
+import LoadingButton from "../../components/common/LoadingButton";
+import MoneyInput from "../../components/common/MoneyInput";
+import TransferList from "../../components/split/TransferList";
+import { buildPath } from "../../utills/helper";
 import { formatNPR } from "../../utills/formatNPR";
 import { useSplitEvents } from "../../hooks/useSessionSocket";
 
-const getInitials = (name) =>
-  (name || "?")
-    .split(" ")
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+const METHOD_NAMES = { CASH: "Cash", MANUAL: "Bank", ESEWA: "eSewa", KHALTI: "Khalti" };
 
 const normalizeId = (v) => {
   if (!v) return "";
@@ -88,7 +70,7 @@ export default function Settlement() {
       }
     } catch (err) {
       console.error("Failed to load group settlement data:", err);
-      toast.error("Failed to load settlement data", { id: "load-settlement" });
+      toast.error("We could not load this group", { id: "load-settlement" });
     } finally {
       setLoading(false);
     }
@@ -189,12 +171,12 @@ export default function Settlement() {
 
     const numAmount = Number(paymentAmount);
     if (!Number.isFinite(numAmount) || numAmount <= 0) {
-      toast.error("Please enter a valid amount greater than 0");
+      toast.error("Type how much was paid");
       return;
     }
 
     if (numAmount > selectedTransfer.remainingAmount) {
-      toast.error(`Amount cannot exceed remaining balance of ${formatNPR(selectedTransfer.remainingAmount)}`);
+      toast.error(`Only ${formatNPR(selectedTransfer.remainingAmount)} is left to pay`);
       return;
     }
 
@@ -208,7 +190,7 @@ export default function Settlement() {
         note: paymentNote.trim(),
       });
 
-      toast.success(res.data?.message || "Reimbursement payment recorded!");
+      toast.success("Payment saved");
       if (res.data?.split) {
         setSplit(res.data.split);
       } else {
@@ -217,39 +199,9 @@ export default function Settlement() {
       handleClosePaymentModal();
     } catch (err) {
       console.error("Failed to record settlement payment:", err);
-      toast.error(err.response?.data?.message || "Failed to record payment");
+      toast.error(err.response?.data?.message || "Could not save the payment");
     } finally {
       setSubmittingPayment(false);
-    }
-  };
-
-  // Quick action: Mark full amount received immediately
-  const handleQuickMarkFull = async (transfer) => {
-    if (!transfer || !split?._id) return;
-    if (transfer.remainingAmount <= 0) return;
-
-    if (!window.confirm(`Confirm full receipt of ${formatNPR(transfer.remainingAmount)} from ${transfer.fromName}?`)) {
-      return;
-    }
-
-    try {
-      const res = await api.post(`/splits/${split._id}/settlement-payments`, {
-        fromParticipantId: transfer.fromParticipantId,
-        toParticipantId: transfer.toParticipantId,
-        amount: transfer.remainingAmount,
-        method: "CASH",
-        note: "Marked full amount received",
-      });
-
-      toast.success(res.data?.message || `Received ${formatNPR(transfer.remainingAmount)} from ${transfer.fromName}`);
-      if (res.data?.split) {
-        setSplit(res.data.split);
-      } else {
-        await fetchGroupAndSplit();
-      }
-    } catch (err) {
-      console.error("Failed to mark full amount:", err);
-      toast.error(err.response?.data?.message || "Failed to record payment");
     }
   };
 
@@ -259,698 +211,184 @@ export default function Settlement() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen bg-zinc-50 items-center justify-center">
-        <FaSpinner className="animate-spin text-4xl text-emerald-600" aria-label="Loading" />
-      </div>
+      <DashboardShell backTo="/group">
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={5} />
+      </DashboardShell>
     );
   }
 
+  if (!group) {
+    return (
+      <DashboardShell backTo="/group">
+        <ErrorBanner message="We could not load this group. Check your internet and try again." onRetry={() => { setLoading(true); fetchGroupAndSplit(); }} />
+      </DashboardShell>
+    );
+  }
+
+  const openTransfers = settlements.some((t) => Number(t.remainingAmount) > 0);
+
   return (
-    <DashboardShell
-      hideBottomNav={true}
-      title="Settlement Summary"
-      backTo="/group"
-      mainClassName="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-8"
-    >
-      <div className="w-full">
-        {/* Group header with image */}
-        {group?.image && (
-          <div className="mb-6 overflow-hidden rounded-3xl">
-            <img
-              src={group.image}
-              alt={group.name}
-              className="h-48 w-full object-cover"
+    <DashboardShell backTo="/group">
+      {group.image && <img src={group.image} alt="" className="h-40 w-full rounded-3xl object-cover" />}
+      <PageTitle title={group.name || "Group"}>
+        {participants.length} {participants.length === 1 ? "person" : "people"}
+      </PageTitle>
+
+      {split?.settlementError ? (
+        <Notice tone="warn" role="alert">{split.settlementError}. The person who made this bill needs to fix it before anyone pays.</Notice>
+      ) : isFullySettled ? (
+        <section className="rounded-3xl bg-leaf p-6 text-center text-white">
+          <FaCheckCircle className="mx-auto text-6xl" aria-hidden="true" />
+          <h2 className="mt-3 text-3xl">Everyone has paid</h2>
+          <p className="text-base">Nobody owes anything in this group.</p>
+        </section>
+      ) : totalToSettle > 0 && (
+        <section className="card" aria-label="Progress">
+          <p className="text-base"><strong>{formatNPR(totalReimbursed)}</strong> of {formatNPR(totalToSettle)} is paid back</p>
+          <div className="my-3"><Progress value={settlementPct} label="Paid back so far" /></div>
+          <p className="font-display text-2xl font-bold">{formatNPR(totalRemaining)} left to pay</p>
+        </section>
+      )}
+
+      <section aria-labelledby="who">
+        <h2 id="who" className="mb-3 text-2xl">Who pays who</h2>
+        {settlements.length === 0 ? (
+          !split?.settlementError && (
+            <div className="card text-center">
+              <p className="text-base">{Number(totalExpense) > 0 ? "Nobody owes anything." : "There is no bill in this group yet."}</p>
+              {!(Number(totalExpense) > 0) && isGroupHost && group.splitId && (
+                <LoadingButton className="mt-4" onClick={() => navigate(buildPath("/split/scan", { splitId: group.splitId, sessionId: split?.sessionId, type: "group", groupId }))}>
+                  Add the bill
+                </LoadingButton>
+              )}
+            </div>
+          )
+        ) : (
+          <TransferList
+            transfers={settlements}
+            myRowId={myRowId}
+            actions={(t, me) => {
+              const canRecord = isGroupHost || me.gets;
+              if (!me.pays && !canRecord) return null;
+              return (
+                <>
+                  {me.pays && (
+                    <LoadingButton
+                      fullWidth
+                      onClick={() => navigate(`/payment?amount=${t.remainingAmount}&gateway=esewa&splitId=${split?._id || ""}&groupId=${groupId}`)}
+                    >
+                      Pay now
+                    </LoadingButton>
+                  )}
+                  {canRecord && (
+                    <LoadingButton fullWidth variant={me.pays ? "outline" : "primary"} onClick={() => handleOpenPaymentModal(t)}>
+                      {me.gets ? "I got the money" : "Mark as paid"}
+                    </LoadingButton>
+                  )}
+                </>
+              );
+            }}
+          />
+        )}
+      </section>
+
+      {openTransfers && (
+        <LoadingButton fullWidth variant="outline" icon={<FaBell aria-hidden="true" />} onClick={handleContinueToNudge}>
+          Remind people to pay
+        </LoadingButton>
+      )}
+
+      <section aria-label="Everyone in this bill" className="card">
+        <h2 className="text-xl">The whole bill: {formatNPR(totalExpense)}</h2>
+        {participants.length === 0 ? (
+          <p className="py-4 text-base text-muted">Nobody is in this bill yet.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line">
+            {participants.map((person) => (
+              <li key={person.participantId || person.index} className="flex flex-wrap items-center gap-3 py-3">
+                <Face name={person.name} />
+                <span className="min-w-0 flex-1 basis-32">
+                  <span className="block text-base font-bold wrap-break-word">
+                    {person.name}
+                    {String(person.userId) === String(currentUserId) && <span className="font-medium text-muted"> (you)</span>}
+                  </span>
+                  <span className="block text-sm text-muted">
+                    Share {formatNPR(person.expenseShare)}, paid {formatNPR(person.merchantContribution)} at the shop
+                  </span>
+                </span>
+                <StatusBadge status={person.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Payments so far" className="card">
+        <h2 className="text-xl">Payments so far</h2>
+        {paymentHistory.length === 0 ? (
+          <p className="mt-1 text-base text-muted">No payments yet. They show up here.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-line">
+            {paymentHistory.map((entry) => (
+              <li key={entry.id} className="flex items-start justify-between gap-3 py-3">
+                <span className="min-w-0">
+                  <span className="block text-base wrap-break-word"><strong>{entry.fromName}</strong> paid <strong>{entry.toName}</strong></span>
+                  <span className="block text-sm text-muted">
+                    {new Date(entry.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, {METHOD_NAMES[entry.method] || entry.method}
+                  </span>
+                  {entry.note && <span className="block text-sm text-muted wrap-break-word">{entry.note}</span>}
+                  {entry.recordedByName && <span className="block text-sm text-muted">Added by {entry.recordedByName}</span>}
+                </span>
+                <span className="shrink-0 text-lg font-bold text-leaf-dark">{formatNPR(entry.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <LoadingButton fullWidth variant="ghost" icon={<FaPrint aria-hidden="true" />} onClick={() => window.print()}>
+        Print or save as PDF
+      </LoadingButton>
+
+      {paymentModalOpen && selectedTransfer && (
+        <Dialog title="How much was paid?" onClose={handleClosePaymentModal}>
+          <form onSubmit={handleRecordPayment} className="space-y-5">
+            <p className="text-base">
+              <strong>{selectedTransfer.fromName}</strong> owes <strong>{selectedTransfer.toName}</strong> {formatNPR(selectedTransfer.remainingAmount)}.
+            </p>
+            <MoneyInput
+              label="Money received"
+              value={paymentAmount}
+              onChange={setPaymentAmount}
+              helperText="Change this if only part of it was paid."
+              required
             />
-          </div>
-        )}
-
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-slate-900 md:text-3xl">
-              Settlement & Reimbursements
-            </h1>
-            <p className="mt-1 text-xs text-slate-500 md:text-sm">
-              {group?.name || "Group"} &bull; Who owes whom and reimbursement ledger
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-zinc-100"
-            >
-              <FaFileExport className="text-xs" aria-hidden="true" />
-              Print / Save PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleContinueToNudge}
-              className="inline-flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2 text-xs font-semibold text-slate-900 hover:bg-emerald-500"
-            >
-              Payment Nudges
-              <FaArrowRight className="text-xs" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        {split?.settlementError && (
-          <p role="alert" className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800">
-            {split.settlementError}. The host needs to correct the split before anyone pays.
-          </p>
-        )}
-
-        {/* Fully Settled Celebration Banner */}
-        {isFullySettled && (
-          <div className="mb-6 rounded-3xl border border-emerald-300 bg-emerald-50 p-4 sm:p-5 text-emerald-900 flex items-center gap-3.5 shadow-xs">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-200 text-emerald-800 text-lg">
-              🎉
-            </div>
             <div>
-              <h3 className="text-base font-bold text-emerald-900">All balances are settled!</h3>
-              <p className="text-xs text-emerald-700 mt-0.5">
-                Every settlement obligation has been paid in full. No outstanding debts remain for this split.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Informational Banner */}
-        <div className="mb-5 rounded-2xl bg-zinc-100 border border-zinc-200 p-3 text-xs text-slate-600 flex items-start gap-2.5">
-          <FaInfoCircle className="mt-0.5 text-slate-500 shrink-0" />
-          <div>
-            <strong>Financial Layering:</strong> Merchant payments (who paid the original bill) and settlement reimbursements (who gave money to whom) are recorded independently. The host or creditor can record repayments physically received below.
-          </div>
-        </div>
-
-        {/* Summary cards: Settlement-specific metrics */}
-        <section aria-label="Settlement totals" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Total Session Expense */}
-          <article className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Total Expense
-            </p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">
-              {formatNPR(totalExpense)}
-            </p>
-            <p className="mt-2 text-[11px] text-slate-500">Total bill at merchant</p>
-          </article>
-
-          {/* Total to Settle */}
-          <article className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Total to Settle
-            </p>
-            <p className="mt-1 text-2xl font-bold text-indigo-900">
-              {formatNPR(totalToSettle)}
-            </p>
-            <p className="mt-2 text-[11px] text-slate-500">Total debtor obligations</p>
-          </article>
-
-          {/* Reimbursed So Far */}
-          <article className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Reimbursed So Far
-            </p>
-            <p className="mt-1 text-2xl font-bold text-emerald-700">
-              {formatNPR(totalReimbursed)}
-            </p>
-            <div className="mt-2 h-1.5 rounded-full bg-zinc-100 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                style={{ width: `${settlementPct}%` }}
-              />
-            </div>
-          </article>
-
-          {/* Remaining Outstanding */}
-          <article className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-xs">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Remaining Due
-            </p>
-            <p className="mt-1 text-2xl font-bold text-rose-700">
-              {formatNPR(totalRemaining)}
-            </p>
-            <p className="mt-2 text-[11px] text-slate-500">
-              {totalRemaining === 0 ? "All cleared 🎉" : "Pending reimbursement"}
-            </p>
-          </article>
-        </section>
-
-        {/* Directed Transfers ("Who Owes Whom") */}
-        <section aria-label="Who pays whom" className="mb-6 overflow-hidden rounded-3xl border border-zinc-200 bg-white p-4 shadow-xs md:p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FaReceipt className="text-slate-500" />
-              <h2 className="text-base font-semibold text-slate-900 md:text-lg">
-                Settlements: Who Owes Whom
-              </h2>
-            </div>
-            <span className="text-xs font-semibold text-slate-500">
-              {settlements.length} transfer{settlements.length === 1 ? "" : "s"}
-            </span>
-          </div>
-
-          {settlements.length === 0 && !split?.settlementError ? (
-            <div className="rounded-2xl bg-zinc-50 border border-zinc-100 py-8 text-center text-sm text-slate-500">
-              🎉 All balances are settled! No further reimbursement transfers are required.
-            </div>
-          ) : (
-            <div className="space-y-3.5">
-              {settlements.map((s, idx) => {
-                const isDebtor =
-                  Boolean(myRowId) && normalizeId(s.fromParticipantId) === myRowId;
-
-                const isCreditor =
-                  Boolean(myRowId) && normalizeId(s.toParticipantId) === myRowId;
-
-                const canRecordPayment = isGroupHost || isCreditor;
-                const isPaid = s.status === "PAID" || s.remainingAmount <= 0;
-                const isPartial = s.status === "PARTIAL" && s.remainingAmount > 0;
-                const paidPct = s.dueAmount > 0 ? Math.min(100, Math.round((s.paidAmount / s.dueAmount) * 100)) : 100;
-
-                return (
-                  <div
-                    key={idx}
-                    className={`rounded-2xl border p-4 transition ${
-                      isPaid
-                        ? "bg-emerald-50/40 border-emerald-200"
-                        : isDebtor
-                        ? "bg-rose-50/50 border-rose-200"
-                        : isCreditor
-                        ? "bg-indigo-50/50 border-indigo-200"
-                        : "bg-zinc-50/70 border-zinc-200"
-                    }`}
+              <p id="how-paid" className="mb-1.5 text-base font-bold">How was it paid?</p>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="how-paid">
+                {Object.entries(METHOD_NAMES).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={paymentMethod === value}
+                    onClick={() => setPaymentMethod(value)}
+                    className={`min-h-12 rounded-xl border-2 px-3 text-base ${paymentMethod === value ? "border-leaf bg-mint-soft font-bold" : "border-line font-medium"}`}
                   >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      {/* Obligation title */}
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-slate-900">
-                          {isDebtor ? "You" : s.fromName}
-                        </span>
-                        <span className="text-xs text-slate-500 font-medium">owes</span>
-                        <span className="font-bold text-sm text-slate-900">
-                          {isCreditor ? "You" : s.toName}
-                        </span>
-
-                        {/* Status Badge */}
-                        <span
-                          className={`ml-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            isPaid
-                              ? "bg-emerald-100 text-emerald-800"
-                              : isPartial
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-rose-100 text-rose-800"
-                          }`}
-                        >
-                          {isPaid && <FaCheckCircle className="text-[9px]" />}
-                          {s.status || (isPaid ? "PAID" : "UNPAID")}
-                        </span>
-                      </div>
-
-                      {/* Amounts Breakdown */}
-                      <div className="flex items-center gap-4 text-xs">
-                        <div>
-                          <span className="text-slate-500 block text-[10px] uppercase font-semibold">Due</span>
-                          <span className="font-semibold text-slate-700">{formatNPR(s.dueAmount)}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 block text-[10px] uppercase font-semibold">Received</span>
-                          <span className="font-semibold text-emerald-700">{formatNPR(s.paidAmount)}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 block text-[10px] uppercase font-semibold">Remaining</span>
-                          <span className={`font-bold ${isPaid ? "text-slate-500" : "text-rose-700"}`}>
-                            {formatNPR(s.remainingAmount)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="mt-3 h-1.5 w-full rounded-full bg-zinc-200 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isPaid ? "bg-emerald-500" : "bg-indigo-500"
-                        }`}
-                        style={{ width: `${paidPct}%` }}
-                      />
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-zinc-100">
-                      {isPaid ? (
-                        <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1">
-                          <FaCheckCircle /> Fully Paid & Settled
-                        </span>
-                      ) : (
-                        <>
-                          {/* Debtor can pay online */}
-                          {isDebtor && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  `/payment?amount=${s.remainingAmount}&gateway=esewa&splitId=${split?._id || ""}&groupId=${groupId}`
-                                )
-                              }
-                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition cursor-pointer"
-                            >
-                              <FaCreditCard className="text-[10px]" /> Pay Online ({formatNPR(s.remainingAmount)})
-                            </button>
-                          )}
-
-                          {/* Host or Creditor can record manual/cash payment */}
-                          {canRecordPayment && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleQuickMarkFull(s)}
-                                className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
-                              >
-                                <FaCheckCircle className="text-[10px]" /> Mark Full Received
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenPaymentModal(s)}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition cursor-pointer"
-                              >
-                                <FaMoneyBillWave className="text-[10px]" /> Record Payment
-                              </button>
-                            </>
-                          )}
-
-                          {/* Creditor or Host can send nudge to the debtor */}
-                          {(isGroupHost || isCreditor) && !isDebtor && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  `/group/${groupId}/nudge?recipient=${encodeURIComponent(s.fromName)}`
-                                )
-                              }
-                              className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-zinc-200 transition cursor-pointer"
-                            >
-                              <FaPaperPlane className="text-[10px]" /> Nudge {s.fromName}
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Participant Ledger Table */}
-        <section aria-label="Participant balances" className="mb-6 overflow-hidden rounded-3xl border border-zinc-200 bg-white">
-          <div className="border-b border-zinc-200 bg-zinc-50/70 px-4 py-3 sm:px-6">
-            <h2 className="text-base font-semibold text-slate-900">
-              Participant Ledger Breakdown
-            </h2>
-            <p className="text-xs text-slate-500">
-              Detailed balance of bill shares, merchant contributions, and reimbursement progress
-            </p>
-          </div>
-
-          {/* Desktop header */}
-          <div className="hidden grid-cols-[2fr_1fr_1.2fr_1.2fr_1.4fr] border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 md:grid">
-            <p>Participant</p>
-            <p>Your Share</p>
-            <p>Paid to Merchant</p>
-            <p>Net Balance</p>
-            <p>Reimbursement Status</p>
-          </div>
-
-          <div className="divide-y divide-zinc-200">
-            {participants.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-slate-600">
-                No participants in this split yet.
-              </div>
-            ) : (
-              participants.map((person) => {
-                const isDebtor = person.netBalance < 0;
-                const isCreditor = person.netBalance > 0;
-                const isSettled = person.status === "paid" || (!isDebtor && !isCreditor);
-
-                return (
-                  <div key={person.participantId || person.index} className="px-4 py-3.5 sm:px-6">
-                    {/* Desktop row */}
-                    <div className="hidden md:grid md:grid-cols-[2fr_1fr_1.2fr_1.2fr_1.4fr] md:items-center md:gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold text-slate-700">
-                          {getInitials(person.name)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-slate-900">
-                            {person.name}
-                            {String(person.userId) === String(currentUserId) && (
-                              <span className="ml-1.5 text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full font-medium">You</span>
-                            )}
-                          </p>
-                          <p className="truncate text-xs text-slate-500">{person.email}</p>
-                        </div>
-                      </div>
-
-                      {/* Share */}
-                      <p className="text-sm font-semibold text-slate-700">{formatNPR(person.expenseShare)}</p>
-
-                      {/* Paid to Merchant */}
-                      <p className="text-sm font-semibold text-slate-700">{formatNPR(person.merchantContribution)}</p>
-
-                      {/* Net Balance */}
-                      <div>
-                        <p
-                          className={`text-sm font-bold ${
-                            isCreditor
-                              ? "text-emerald-700"
-                              : isDebtor
-                              ? "text-rose-700"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          {isCreditor
-                            ? `+${formatNPR(person.netBalance)} (Receives)`
-                            : isDebtor
-                            ? `-${formatNPR(person.reimbursementDue)} (Owes)`
-                            : "Settled (Rs. 0)"}
-                        </p>
-                      </div>
-
-                      {/* Reimbursement Status */}
-                      <div className="flex items-center gap-2">
-                        {isCreditor ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-800">
-                            Creditor
-                          </span>
-                        ) : isSettled ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-800">
-                            <FaCheckCircle className="text-[9px]" /> Paid
-                          </span>
-                        ) : (
-                          <div className="flex flex-col gap-0.5">
-                            <span
-                              className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                person.status === "partial"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-rose-100 text-rose-800"
-                              }`}
-                            >
-                              {person.status === "partial" ? "PARTIAL" : "UNPAID"}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              {formatNPR(person.reimbursementPaid)} of {formatNPR(person.reimbursementDue)} paid
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Mobile card */}
-                    <div className="flex flex-col gap-2.5 md:hidden">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold text-slate-700">
-                            {getInitials(person.name)}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-900">{person.name}</p>
-                            <p className="truncate text-xs text-slate-500">{person.email}</p>
-                          </div>
-                        </div>
-
-                        {isCreditor ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                            Creditor
-                          </span>
-                        ) : isSettled ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                            <FaCheckCircle className="text-[9px]" /> Paid
-                          </span>
-                        ) : (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                              person.status === "partial"
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-rose-100 text-rose-800"
-                            }`}
-                          >
-                            {person.status === "partial" ? "PARTIAL" : "UNPAID"}
-                          </span>
-                        )}
-                      </div>
-
-                      <dl className="grid grid-cols-3 gap-2 text-center text-xs">
-                        <div className="rounded-xl bg-zinc-50 p-2">
-                          <dt className="text-[10px] font-semibold text-slate-500 uppercase">Share</dt>
-                          <dd className="mt-0.5 font-bold text-slate-800">{formatNPR(person.expenseShare, { showSymbol: false })}</dd>
-                        </div>
-                        <div className="rounded-xl bg-zinc-50 p-2">
-                          <dt className="text-[10px] font-semibold text-slate-500 uppercase">Paid Bill</dt>
-                          <dd className="mt-0.5 font-bold text-slate-800">{formatNPR(person.merchantContribution, { showSymbol: false })}</dd>
-                        </div>
-                        <div className="rounded-xl bg-zinc-50 p-2">
-                          <dt className="text-[10px] font-semibold text-slate-500 uppercase">Balance</dt>
-                          <dd
-                            className={`mt-0.5 font-bold ${
-                              isCreditor ? "text-emerald-700" : isDebtor ? "text-rose-700" : "text-slate-800"
-                            }`}
-                          >
-                            {isCreditor
-                              ? `+${formatNPR(person.netBalance, { showSymbol: false })}`
-                              : isDebtor
-                              ? `-${formatNPR(person.reimbursementDue, { showSymbol: false })}`
-                              : "0"}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        {/* Payment History Ledger Section */}
-        <section aria-label="Payment history" className="mb-6 overflow-hidden rounded-3xl border border-zinc-200 bg-white">
-          <div className="border-b border-zinc-200 bg-zinc-50/70 px-4 py-3.5 sm:px-6 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FaHistory className="text-slate-500" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Reimbursement Payment History
-              </h2>
-            </div>
-            <span className="text-xs font-semibold text-slate-500">
-              {paymentHistory.length} recorded
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-6">
-            {paymentHistory.length === 0 ? (
-              <div className="py-6 text-center text-sm text-slate-500">
-                No reimbursement payments have been recorded yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {paymentHistory.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/50 p-3.5 text-xs"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">
-                          {entry.fromName}
-                        </span>
-                        <span className="text-slate-500">paid</span>
-                        <span className="font-bold text-sm text-slate-900">
-                          {entry.toName}
-                        </span>
-                        <span className="ml-1 inline-block rounded-md bg-zinc-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                          {entry.method}
-                        </span>
-                      </div>
-                      {entry.note && (
-                        <p className="text-slate-500 italic">&ldquo;{entry.note}&rdquo;</p>
-                      )}
-                      <p className="text-[11px] text-slate-500">
-                        {new Date(entry.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}{" "}
-                        &bull; Recorded by {entry.recordedByName}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-sm font-bold text-emerald-700">
-                        {formatNPR(entry.amount)}
-                      </span>
-                    </div>
-                  </div>
+                    {label}
+                  </button>
                 ))}
               </div>
-            )}
-          </div>
-        </section>
-
-        {/* Bottom bar */}
-        <section className="mt-5 flex flex-col gap-4 rounded-3xl border border-emerald-200 bg-emerald-50 px-4 py-4 md:flex-row md:items-center md:justify-between md:px-5">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-              <FaRegClock className="text-xs" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-800">
-                {totalRemaining > 0
-                  ? `Awaiting ${formatNPR(totalRemaining)} total reimbursements`
-                  : "All balances are settled!"}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {totalRemaining > 0
-                  ? "Once every participant has cleared their remaining balance, the split is fully settled."
-                  : "No more transfers are pending. Session is complete."}
-              </p>
+              <label htmlFor="modalNote" className="mb-1.5 block text-base font-bold">Note (you can skip this)</label>
+              <input id="modalNote" type="text" maxLength={500} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="field" />
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleContinueToNudge}
-            className="self-start inline-flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 text-xs font-semibold text-slate-900 hover:bg-emerald-500 md:self-auto"
-          >
-            Payment Nudges
-            <FaArrowRight className="text-xs" aria-hidden="true" />
-          </button>
-        </section>
-      </div>
-
-      {/* Record Payment Modal */}
-      {paymentModalOpen && selectedTransfer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-              <div className="flex items-center gap-2">
-                <FaMoneyBillWave className="text-emerald-600" />
-                <h3 className="text-base font-bold text-slate-900">Record Reimbursement</h3>
-              </div>
-              <button
-                type="button"
-                onClick={handleClosePaymentModal}
-                className="text-slate-500 hover:text-slate-600 p-1"
-              >
-                <FaTimes />
-              </button>
-            </div>
-
-            <form onSubmit={handleRecordPayment} className="mt-4 space-y-4">
-              <div className="rounded-2xl bg-zinc-50 border border-zinc-200 p-3 text-xs text-slate-700">
-                <p>
-                  <strong>Debtor:</strong> {selectedTransfer.fromName}
-                </p>
-                <p>
-                  <strong>Creditor:</strong> {selectedTransfer.toName}
-                </p>
-                <p className="mt-1 font-semibold text-rose-700">
-                  Remaining Due: {formatNPR(selectedTransfer.remainingAmount)}
-                </p>
-              </div>
-
-              {/* Amount input */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="modalAmount" className="text-xs font-semibold text-slate-700">
-                    Amount Received (NPR)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentAmount(String(selectedTransfer.remainingAmount))}
-                    className="text-[11px] font-semibold text-emerald-600 hover:underline"
-                  >
-                    Max ({formatNPR(selectedTransfer.remainingAmount)})
-                  </button>
-                </div>
-                <input
-                  id="modalAmount"
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  max={selectedTransfer.remainingAmount}
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                  required
-                  className="w-full rounded-2xl border border-zinc-300 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
-                  placeholder="e.g. 100"
-                />
-              </div>
-
-              {/* Payment Method */}
-              <div>
-                <label htmlFor="modalMethod" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Payment Method
-                </label>
-                <select
-                  id="modalMethod"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full rounded-2xl border border-zinc-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                >
-                  <option value="CASH">Cash (In-person)</option>
-                  <option value="MANUAL">Manual Bank Transfer</option>
-                  <option value="ESEWA">eSewa Direct</option>
-                  <option value="KHALTI">Khalti Direct</option>
-                </select>
-              </div>
-
-              {/* Note (optional) */}
-              <div>
-                <label htmlFor="modalNote" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Note (optional)
-                </label>
-                <input
-                  id="modalNote"
-                  type="text"
-                  maxLength={500}
-                  value={paymentNote}
-                  onChange={(e) => setPaymentNote(e.target.value)}
-                  className="w-full rounded-2xl border border-zinc-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                  placeholder="e.g. Paid cash at cafe"
-                />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="mt-6 flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
-                <button
-                  type="button"
-                  onClick={handleClosePaymentModal}
-                  className="rounded-full px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-zinc-100"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingPayment}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {submittingPayment ? (
-                    <>
-                      <FaSpinner className="animate-spin text-xs" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Confirm & Record"
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <LoadingButton type="submit" fullWidth size="lg" loading={submittingPayment} loadingText="Saving...">
+              Yes, {formatNPR(paymentAmount)} was paid
+            </LoadingButton>
+          </form>
+        </Dialog>
       )}
     </DashboardShell>
   );

@@ -3,12 +3,13 @@
  * @module components/split/BillItemRow
  */
 import { useState } from "react";
-import { FaCheck, FaPen, FaTrash } from "react-icons/fa";
+import { FaPen, FaTrash } from "react-icons/fa";
+import { listNames } from "../../utills/balance";
 import { formatNPR } from "../../utills/formatNPR";
 
-const iconButton = "p-1.5 text-slate-500 rounded-lg transition-colors cursor-pointer";
+const iconButton = "flex h-12 w-11 shrink-0 items-center justify-center rounded-xl text-muted sm:w-12";
 
-export default function BillItemRow({ item, editable, onChange, onRemove }) {
+export default function BillItemRow({ item, who = [], editable, onChange, onRemove }) {
   const [draft, setDraft] = useState(null);
 
   const save = () => {
@@ -21,48 +22,44 @@ export default function BillItemRow({ item, editable, onChange, onRemove }) {
 
   if (draft) {
     return (
-      <form
-        onSubmit={(e) => { e.preventDefault(); save(); }}
-        className="flex items-center gap-2 rounded-xl bg-white p-2 border border-emerald-400 text-xs"
-      >
-        <input
-          aria-label="Edit item name"
-          value={draft.name}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 py-1.5 font-semibold text-slate-900"
-        />
-        <input
-          aria-label="Edit item price"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={draft.price}
-          onChange={(e) => setDraft({ ...draft, price: e.target.value })}
-          className="w-24 rounded-lg border border-zinc-300 px-2 py-1.5 text-right font-semibold text-slate-900"
-        />
-        <button type="submit" aria-label="Save item" className={`${iconButton} hover:bg-emerald-50 hover:text-emerald-700`}>
-          <FaCheck className="text-xs" />
-        </button>
-      </form>
+      <li className="py-3">
+        <form onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
+          <input aria-label="Edit item name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="field" />
+          <div className="flex gap-2">
+            <input
+              aria-label="Edit item price"
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              value={draft.price}
+              onChange={(e) => setDraft({ ...draft, price: e.target.value })}
+              className="field min-w-0 flex-1"
+            />
+            <button type="submit" aria-label="Save item" className="min-h-13 rounded-[0.875rem] bg-leaf px-6 text-base font-bold text-white">Save</button>
+          </div>
+        </form>
+      </li>
     );
   }
 
   return (
-    <div className="flex items-center justify-between rounded-xl bg-white p-3 border border-zinc-200 text-xs">
-      <span className="min-w-0 pr-2 font-semibold text-slate-800">{item.name}</span>
-      <div className="flex items-center gap-1 shrink-0">
-        <span className="mr-1 font-semibold text-slate-900">{formatNPR(item.price)}</span>
-        {editable && (
-          <>
-            <button type="button" onClick={() => setDraft({ name: item.name, price: item.price })} aria-label={`Edit ${item.name}`} className={`${iconButton} hover:bg-emerald-50 hover:text-emerald-700`}>
-              <FaPen className="text-xs" />
-            </button>
-            <button type="button" onClick={onRemove} aria-label={`Remove ${item.name}`} className={`${iconButton} hover:bg-red-50 hover:text-red-500`}>
-              <FaTrash className="text-xs" />
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+    <li className="flex min-h-14 items-center gap-1 py-1">
+      <span className="min-w-0 flex-1 pr-2">
+        <span className="block text-base font-medium leading-snug wrap-break-word">{item.name}</span>
+        {who.length > 0 && <span className="block text-sm text-muted">For {listNames(who)}</span>}
+      </span>
+      <span className="shrink-0 text-base font-bold">{formatNPR(item.price)}</span>
+      {editable && (
+        <>
+          <button type="button" onClick={() => setDraft({ name: item.name, price: item.price })} aria-label={`Edit ${item.name}`} className={`${iconButton} hover:bg-mint-soft hover:text-leaf`}>
+            <FaPen aria-hidden="true" />
+          </button>
+          <button type="button" onClick={onRemove} aria-label={`Remove ${item.name}`} className={`${iconButton} hover:bg-chilli-soft hover:text-chilli`}>
+            <FaTrash aria-hidden="true" />
+          </button>
+        </>
+      )}
+    </li>
   );
 }

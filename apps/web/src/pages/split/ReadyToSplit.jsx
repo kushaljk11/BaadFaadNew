@@ -1,31 +1,22 @@
 /**
- * @fileoverview Ready To Split / Waiting Room Page
- * @description Displays the session QR code and share options.
- *              Key Features:
- *              - High contrast QR display with camera focus frame
- *              - Copy link & native mobile Share API
- *              - Real-time live count with ConnectionPill
- *              - Host navigation to lobby or bill scanning
- *
+ * @fileoverview Step 2 of splitting a bill: show the QR code or send the link.
  * @module pages/split/ReadyToSplit
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/authState";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import {
-  FaArrowRight,
   FaCopy,
   FaCheck,
   FaShareAlt,
   FaQrcode,
-  FaCamera,
 } from "react-icons/fa";
 import api from "../../config/config";
 import useSessionSocket from "../../hooks/useSessionSocket";
 import { ConnectionPill, SkeletonCard } from "../../components/common/primitives";
+import { ActionBar, FlowSteps, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import { queryParam, buildPath } from "../../utills/helper";
 import toast from "react-hot-toast";
@@ -34,7 +25,6 @@ import QRCode from "qrcode";
 export default function ReadyToSplit() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [session, setSession] = useState(null);
   const [group, setGroup] = useState(null);
@@ -93,7 +83,7 @@ export default function ReadyToSplit() {
     fetchSession
   );
 
-  const splitName = session?.name || "Split Session";
+  const splitName = session?.name || "Your bill";
 
   const getJoinLink = () => {
     return groupId || type === "group"
@@ -173,135 +163,61 @@ export default function ReadyToSplit() {
   const participantCount = (type === "group" && group?.members ? group.members.length : session?.participants?.length) || 0;
 
   return (
-    <div className="flex min-h-screen bg-zinc-50">
-      <TopBar
-        onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        isOpen={isMobileMenuOpen}
-      />
-      <SideBar
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        disableInteraction={true}
-      />
+    <DashboardShell hideBottomNav backTo="/dashboard">
+      <FlowSteps step={2} />
+      <PageTitle title="Invite your friends" aside={<ConnectionPill status={connectionStatus} />}>
+        Friends point their phone camera at this code. That is all.
+      </PageTitle>
 
-      <main className="ml-0 flex-1 px-4 py-6 pt-20 md:ml-56 md:px-8 md:pt-6">
-        <div className="mx-auto max-w-lg space-y-6">
-          {/* Header */}
-          <div className="text-center">
-            <div className="inline-flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
-                Share & Join
-              </span>
-              <ConnectionPill status={connectionStatus} />
-            </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-              Ready to Split!
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Ask friends at the table to scan or open your invite link.
-            </p>
+      {loading ? (
+        <SkeletonCard lines={6} />
+      ) : (
+        <section className="card text-center">
+          <h2 className="text-2xl wrap-break-word">{splitName}</h2>
+          <div className="mx-auto mt-4 w-full max-w-72 rounded-3xl bg-marigold p-4">
+            {qrCodeImage ? (
+              <img src={qrCodeImage} alt={`QR code to join ${splitName}`} className="aspect-square w-full rounded-2xl bg-white object-contain p-2" />
+            ) : (
+              <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-white text-6xl text-muted">
+                <FaQrcode aria-hidden="true" />
+              </div>
+            )}
           </div>
 
-          {loading ? (
-            <SkeletonCard lines={6} />
-          ) : (
-            <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xs text-center space-y-5 sm:p-8">
-              <div>
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                  {type === "group" ? "GROUP SPLIT" : "LIVE SESSION"}
-                </span>
-                <h2 className="mt-2 text-xl font-semibold text-slate-900">{splitName}</h2>
-              </div>
+          <p className="mt-4 text-lg font-bold" aria-live="polite">
+            {participantCount === 1 ? "1 person is here" : `${participantCount} people are here`}
+          </p>
 
-              {/* QR Code Container */}
-              <div className="relative mx-auto w-fit">
-                <div className="rounded-3xl bg-linear-to-b from-emerald-50 to-teal-50 p-6 shadow-inner border border-emerald-100">
-                  <div className="rounded-2xl bg-white p-3 shadow-md">
-                    {qrCodeImage ? (
-                      <img
-                        src={qrCodeImage}
-                        alt="Session QR Code"
-                        className="mx-auto h-44 w-44 rounded-xl object-contain"
-                      />
-                    ) : (
-                      <div className="mx-auto flex h-44 w-44 items-center justify-center rounded-xl bg-zinc-100 text-slate-500">
-                        <FaQrcode className="text-5xl" />
-                      </div>
-                    )}
-                  </div>
-                  <p className="mt-2.5 text-[11px] font-semibold text-slate-500">
-                    Scan with any phone camera
-                  </p>
-                </div>
-              </div>
+          <div className="mt-5 grid gap-3 border-t border-line pt-5 sm:grid-cols-2">
+            <LoadingButton variant="outline" onClick={handleNativeShare} icon={<FaShareAlt aria-hidden="true" />}>
+              Send the link
+            </LoadingButton>
+            <LoadingButton
+              variant="outline"
+              onClick={handleCopyLink}
+              icon={copied ? <FaCheck className="text-leaf" aria-hidden="true" /> : <FaCopy aria-hidden="true" />}
+            >
+              {copied ? "Link copied" : "Copy the link"}
+            </LoadingButton>
+          </div>
+        </section>
+      )}
 
-              {/* Participant Joined Indicator */}
-              <div className="rounded-2xl bg-zinc-50 p-3.5 flex items-center justify-between border border-zinc-200 text-xs">
-                <span className="font-semibold text-slate-600">People in Room</span>
-                <span className="font-semibold text-emerald-600 text-sm">
-                  {participantCount} Joined
-                </span>
-              </div>
+      <button type="button" onClick={handleGoToLobby} className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold text-leaf-dark underline underline-offset-4">
+        See who joined, or add someone without a phone
+      </button>
 
-              {/* Share & Copy Row */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-300 bg-white py-3 text-xs font-semibold text-slate-700 hover:bg-zinc-50 active:scale-95 transition cursor-pointer"
-                >
-                  {copied ? (
-                    <>
-                      <FaCheck className="text-emerald-600" />
-                      <span className="text-emerald-700">Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <FaCopy />
-                      <span>Copy Link</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleNativeShare}
-                  className="flex items-center justify-center gap-2 rounded-2xl border border-zinc-300 bg-white py-3 text-xs font-semibold text-slate-700 hover:bg-zinc-50 active:scale-95 transition cursor-pointer"
-                >
-                  <FaShareAlt />
-                  <span>Share Link</span>
-                </button>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2.5 pt-2">
-                <LoadingButton
-                  fullWidth
-                  size="lg"
-                  variant="primary"
-                  onClick={handleGoToLobby}
-                  icon={<FaArrowRight />}
-                >
-                  Enter Live Room
-                </LoadingButton>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      buildPath("/split/scan", { splitId, sessionId, type: type || (groupId ? "group" : "session"), groupId })
-                    )
-                  }
-                  className="w-full flex items-center justify-center gap-2 py-3 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  <FaCamera />
-                  <span>Scan or Enter Bill Receipt</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+      <ActionBar>
+        <LoadingButton
+          fullWidth
+          size="lg"
+          onClick={() =>
+            navigate(buildPath("/split/scan", { splitId, sessionId, type: type || (groupId ? "group" : "session"), groupId }))
+          }
+        >
+          Next: add the bill
+        </LoadingButton>
+      </ActionBar>
+    </DashboardShell>
   );
 }

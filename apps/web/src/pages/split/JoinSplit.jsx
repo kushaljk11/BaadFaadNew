@@ -10,9 +10,10 @@
  */
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
-import { FaSpinner, FaUsers, FaCheckCircle } from "react-icons/fa";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import LoadingButton from "../../components/common/LoadingButton";
+import { Face, PageTitle } from "../../components/common/kit";
+import { FaSpinner } from "react-icons/fa";
 import api from "../../config/config";
 import toast from "react-hot-toast";
 import { useAuth } from "../../context/authState";
@@ -24,7 +25,6 @@ export default function JoinSplit() {
   const { user, login } = useAuth();
   const currentUserId = user?._id || user?.id;
   const location = useLocation();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [joining, setJoining] = useState(false);
   const [detectedType, setDetectedType] = useState(null);
   const joinAttemptKeyRef = useRef("");
@@ -69,18 +69,18 @@ export default function JoinSplit() {
     // Validate depending on link type
     if (effectiveTypeLocal === 'group') {
       if (!groupId || !inviteToken) {
-        toast.error('Invalid group link');
+        toast.error('This link does not work. Ask your friend to send it again.');
         return;
       }
     } else {
       if (!sessionId || !inviteToken) {
-        toast.error('Invalid session link');
+        toast.error('This link does not work. Ask your friend to send it again.');
         return;
       }
     }
 
     if (!currentUserId) {
-      toast.error("You must be logged in to join a session");
+      toast.error("Please sign in to join");
       try {
         localStorage.setItem('postAuthRedirect', JSON.stringify({ pathname: location.pathname, search: location.search }));
       } catch (e) { console.warn('postAuthRedirect save failed', e); }
@@ -90,7 +90,7 @@ export default function JoinSplit() {
 
     setJoining(true);
     joinAttemptKeyRef.current = joinKey;
-    const toastId = toast.loading("Joining session...");
+    const toastId = toast.loading("Joining...");
 
     try {
       const payload = { inviteToken };
@@ -106,19 +106,19 @@ export default function JoinSplit() {
           }
         }
         toast.dismiss(toastId);
-        toast.success('Joined successfully!');
+        toast.success('You are in');
         navigate(`/split/joined?splitId=${splitId}&groupId=${groupId}&type=group${sessionId ? `&sessionId=${sessionId}` : ''}`);
       } else if (sessionId) {
         await api.post(`/session/join/${sessionId}`, payload);
         toast.dismiss(toastId);
-        toast.success("Joined successfully!");
+        toast.success("You are in");
         navigate(`/split/joined?splitId=${splitId}&sessionId=${sessionId}&type=${type || 'session'}`);
       }
     } catch (err) {
       console.error("Failed to join session:", err);
       joinAttemptKeyRef.current = "";
       toast.dismiss(toastId);
-      toast.error(err.response?.data?.message || "Failed to join session");
+      toast.error(err.response?.data?.message || "Could not join. Please try again.");
     } finally {
       setJoining(false);
     }
@@ -133,142 +133,78 @@ export default function JoinSplit() {
 
   if (joining) {
     return (
-      <div className="flex min-h-screen bg-zinc-50">
-        <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-            <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} disableInteraction={true} />
-        <main className="ml-0 flex-1 px-8 py-6 pt-24 md:ml-56 md:pt-6 sm:mt-12 flex items-center justify-center">
-          <div className="text-center">
-            <FaSpinner className="animate-spin text-5xl text-emerald-500 mx-auto mb-4" />
-            <p className="text-xl font-semibold text-slate-700">Joining session...</p>
-          </div>
-        </main>
-      </div>
+      <DashboardShell hideBottomNav>
+        <div role="status" className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
+          <FaSpinner className="animate-spin text-5xl text-leaf" aria-hidden="true" />
+          <p className="font-display text-2xl font-bold">Taking you in...</p>
+        </div>
+      </DashboardShell>
     );
   }
 
   // Prefer explicit pathname segments (/group or /session), then query `type`, then detection
   const effectiveType = (pathname.includes('/group') ? 'group' : (pathname.includes('/session') ? 'session' : (type || detectedType || 'session')));
 
+  const goToLogin = () => {
+    try {
+      localStorage.setItem('postAuthRedirect', JSON.stringify({ pathname: location.pathname, search: location.search }));
+    } catch (e) { console.warn(e); }
+    navigate('/login', { state: { from: location } });
+  };
+
+  const joinAsGuest = async (e) => {
+    e.preventDefault();
+    if (!guestName.trim()) return toast.error('Please type your name');
+    setJoining(true);
+    const tId = toast.loading('Joining...');
+    try {
+      const authResponse = await api.post('/auth/continue', { fullName: guestName.trim() });
+      const guestUser = authResponse.data?.user;
+      const guestToken = authResponse.data?.token;
+      if (!guestUser || !guestToken) throw new Error('Guest authentication failed');
+      login(guestUser, guestToken);
+      await api.post(`/session/join/${sessionId}`, { inviteToken });
+      toast.dismiss(tId); toast.success('You are in');
+      navigate(`/split/joined?splitId=${splitId}&sessionId=${sessionId}&type=${type || 'session'}`);
+    } catch (err) {
+      toast.dismiss(tId); toast.error(err.response?.data?.message || 'Could not join. Please try again.');
+    } finally { setJoining(false); }
+  };
+
   if (!user) {
-    // If this is a public session link, allow guest join via name
+    // Session links let people join with only a name; groups need an account.
     if (effectiveType === 'session') {
       return (
-        <div className="flex min-h-screen bg-zinc-50">
-          <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-          <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
-          <main className="ml-0 flex-1 px-8 py-6 pt-24 md:ml-56 md:pt-6 sm:mt-12">
-              <div className="mb-6 text-center">
-                <h1 className="text-3xl font-semibold text-slate-900">Join Split Session</h1>
-                <p className="mt-2 text-base text-slate-500">Enter your name to join as a guest</p>
-              </div>
-
-              <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-                <div className="mb-4">
-                  <label htmlFor="guestName" className="block text-sm font-medium text-slate-600 mb-2">Your name</label>
-                  <input id="guestName" value={guestName} onChange={(e) => setGuestName(e.target.value)} className="w-full rounded-md border px-3 py-2" placeholder="e.g. Alex" />
-                </div>
-                <div className="flex gap-3">
-                  <button onClick={async () => {
-                    if (!guestName.trim()) return toast.error('Please enter your name');
-                    setJoining(true);
-                    const tId = toast.loading('Joining as guest...');
-                    try {
-                      const authResponse = await api.post('/auth/continue', { fullName: guestName.trim() });
-                      const guestUser = authResponse.data?.user;
-                      const guestToken = authResponse.data?.token;
-                      if (!guestUser || !guestToken) throw new Error('Guest authentication failed');
-                      login(guestUser, guestToken);
-                      await api.post(`/session/join/${sessionId}`, { inviteToken });
-                      toast.dismiss(tId); toast.success('Joined successfully');
-                      navigate(`/split/joined?splitId=${splitId}&sessionId=${sessionId}&type=${type || 'session'}`);
-                    } catch (err) {
-                      toast.dismiss(tId); toast.error(err.response?.data?.message || 'Failed to join');
-                    } finally { setJoining(false); }
-                  }} className="rounded-full bg-emerald-400 px-6 py-3 font-semibold text-white">Join as guest</button>
-                  <button onClick={() => { try { localStorage.setItem('postAuthRedirect', JSON.stringify({ pathname: location.pathname, search: location.search })); } catch (e) { console.warn(e); } navigate('/login', { state: { from: location } }) }} className="rounded-full border px-6 py-3">Login</button>
-                </div>
-              </div>
-          </main>
-        </div>
+        <DashboardShell hideBottomNav>
+          <PageTitle title="Your friend invited you">Type your name to join the bill. You do not need an account.</PageTitle>
+          <form onSubmit={joinAsGuest} className="card space-y-4">
+            <div>
+              <label htmlFor="guestName" className="mb-2 block text-lg font-bold">Your name</label>
+              <input id="guestName" autoComplete="given-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} className="field" placeholder="Type your name" />
+            </div>
+            <LoadingButton type="submit" fullWidth size="lg">Join</LoadingButton>
+          </form>
+          <LoadingButton fullWidth variant="ghost" onClick={goToLogin}>I have an account. Sign in</LoadingButton>
+        </DashboardShell>
       );
     }
 
     return (
-      <div className="flex min-h-screen bg-zinc-50">
-        <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-        <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
-        <main className="ml-0 flex-1 px-8 py-6 pt-24 md:ml-56 md:pt-6 sm:mt-12 flex items-center justify-center">
-          <div className="text-center">
-            <p className="text-xl font-semibold text-slate-700 mb-4">You must be logged in to join a session</p>
-            <button
-              onClick={() => navigate('/login', { state: { from: location } })}
-              className="rounded-full bg-emerald-400 px-6 py-3 font-semibold text-white hover:bg-emerald-500"
-            >
-              Go to Login
-            </button>
-          </div>
-        </main>
-      </div>
+      <DashboardShell hideBottomNav>
+        <PageTitle title="Sign in to join this group">Groups are saved to your account, so you need to sign in first.</PageTitle>
+        <LoadingButton fullWidth size="lg" onClick={goToLogin}>Sign in</LoadingButton>
+      </DashboardShell>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-zinc-50">
-      <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-      <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
-
-      <main className="ml-0 flex-1 px-8 py-6 pt-24 md:ml-56 md:pt-6 sm:mt-12">
-        <div className="mx-auto max-w-md">
-          <div className="mb-6 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-              <FaUsers className="text-3xl text-emerald-600" />
-            </div>
-            <h1 className="text-3xl font-semibold text-slate-900">Join Split Session</h1>
-            <p className="mt-2 text-base text-slate-500">
-              Enter your details to join this split
-            </p>
-          </div>
-
-          <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <div className="mb-6 rounded-xl bg-emerald-50 p-4">
-              <p className="text-sm font-semibold text-emerald-800 mb-3">Joining as:</p>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-600">Name:</span>
-                  <span className="text-sm text-slate-900">{user?.name || "Unknown"}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-600">Email:</span>
-                  <span className="text-sm text-slate-900">{user?.email || "Not provided"}</span>
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleJoin}
-              disabled={joining}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-emerald-300/40 transition hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {joining ? (
-                <>
-                  <FaSpinner className="animate-spin" />
-                  {"Joining..."}
-                </>
-              ) : (
-                <>
-                  <FaCheckCircle />
-                  {effectiveType === 'group' ? 'Join Group' : 'Join Session'}
-                </>
-              )}
-            </button>
-
-            <p className="mt-4 text-center text-xs text-slate-500">
-              You'll be added to the split session immediately
-            </p>
-          </div>
-        </div>
-      </main>
-    </div>
+    <DashboardShell backTo="/dashboard">
+      <PageTitle title={effectiveType === 'group' ? 'Join this group' : 'Join this bill'}>You will join with this name.</PageTitle>
+      <div className="card flex items-center gap-4">
+        <Face name={user?.name || "You"} size="lg" />
+        <p className="min-w-0 text-xl font-bold wrap-break-word">{user?.name || "You"}</p>
+      </div>
+      <LoadingButton fullWidth size="lg" onClick={handleJoin}>Join</LoadingButton>
+    </DashboardShell>
   );
 }

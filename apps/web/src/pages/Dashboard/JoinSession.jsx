@@ -1,24 +1,20 @@
 /**
- * @fileoverview Join Session Page
- * @description Allows a user to join an existing bill-splitting session by
- *              entering or pasting a session ID. Validates the input and
- *              navigates to the split flow with the session context.
- *              Uses the Dashboard SideBar + TopBar layout.
- *
+ * @fileoverview Join a friend's bill: scan their QR code, paste their link,
+ *               or pick a picture of the QR code.
  * @module pages/Dashboard/JoinSession
  */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
-import { FaLink, FaArrowRight, FaQrcode, FaStop, FaImage } from "react-icons/fa";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import LoadingButton from "../../components/common/LoadingButton";
+import { Notice, PageTitle } from "../../components/common/kit";
+import { FaQrcode, FaStop, FaImage } from "react-icons/fa";
 import jsQR from "jsqr";
 import toast from "react-hot-toast";
 import { queryParam } from "../../utills/helper";
 
 export default function JoinSession() {
   const navigate = useNavigate();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [sessionLink, setSessionLink] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerActive, setScannerActive] = useState(false);
@@ -33,7 +29,7 @@ export default function JoinSession() {
 
   const parseAndNavigate = (rawLink) => {
     if (!rawLink.trim()) {
-      toast.error("Please enter a session link");
+      toast.error("Paste the link first");
       return;
     }
 
@@ -53,7 +49,7 @@ export default function JoinSession() {
 
       if (groupId || type === "group") {
         if (!groupId || !splitId || !inviteToken) {
-          toast.error("Invalid group link. Please check and try again.");
+          toast.error("This link does not work. Ask your friend to send it again.");
           return;
         }
         navigate(`/group/join?groupId=${encodeURIComponent(groupId)}&splitId=${encodeURIComponent(splitId)}&type=group&invite=${encodeURIComponent(inviteToken)}`);
@@ -61,13 +57,13 @@ export default function JoinSession() {
       }
 
       if (!splitId || !sessionId || !inviteToken) {
-        toast.error("Invalid session link. Please check the link and try again.");
+        toast.error("This link does not work. Ask your friend to send it again.");
         return;
       }
 
       navigate(`/session/join?splitId=${encodeURIComponent(splitId)}&sessionId=${encodeURIComponent(sessionId)}&type=session&invite=${encodeURIComponent(inviteToken)}`);
     } catch (err) {
-      toast.error("Invalid link format. Please paste a valid session link.");
+      toast.error("This does not look like a BaadFaad link.");
     }
   };
 
@@ -94,16 +90,16 @@ export default function JoinSession() {
       const decoded = jsQR(imageData.data, imageData.width, imageData.height);
 
       if (!decoded?.data) {
-        toast.error("No QR code found in the selected image.");
+        toast.error("We could not find a QR code in that picture.");
         return;
       }
 
       const scannedValue = String(decoded.data).trim();
       setSessionLink(scannedValue);
-      toast.success("QR image decoded successfully");
+      toast.success("Found the QR code");
       parseAndNavigate(scannedValue);
     } catch (err) {
-      toast.error("Unable to decode this image. Try a clearer QR screenshot/photo.");
+      toast.error("We could not read that picture. Try a clearer one.");
     } finally {
       setUploadDecoding(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -132,7 +128,7 @@ export default function JoinSession() {
     setScanError("");
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScanError("Camera is not available on this device/browser.");
+      setScanError("There is no camera here. Paste the link or use a picture instead.");
       return;
     }
 
@@ -162,7 +158,7 @@ export default function JoinSession() {
         setSessionLink(scanned);
         stopScanner();
         setScannerOpen(false);
-        toast.success("QR scanned successfully");
+        toast.success("Found the QR code");
         parseAndNavigate(scanned);
         return true;
       };
@@ -215,7 +211,7 @@ export default function JoinSession() {
 
       rafRef.current = requestAnimationFrame(scanLoop);
     } catch (err) {
-      setScanError("Unable to access camera. Allow camera permission and use HTTPS on mobile.");
+      setScanError("We cannot open your camera. Allow the camera for this site, then try again.");
       stopScanner();
     }
   };
@@ -233,124 +229,72 @@ export default function JoinSession() {
   }, [scannerOpen]);
 
   return (
-    <div className="flex min-h-screen bg-zinc-50">
-      <TopBar onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)} isOpen={isMobileMenuOpen} />
-      <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
+    <DashboardShell>
+      <PageTitle title="Join a friend">
+        Ask your friend to show you the QR code on their phone.
+      </PageTitle>
 
-      <main className="ml-0 flex-1 px-8 py-6 pt-24 md:ml-56 md:pt-6 sm:mt-12">
-        <div className="mx-auto max-w-md">
-          <div className="mb-6 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-              <FaLink className="text-3xl text-emerald-600" />
+      <section className="card">
+        {scannerOpen ? (
+          <>
+            <div className="overflow-hidden rounded-2xl bg-ink">
+              <video ref={videoRef} autoPlay muted playsInline className="h-72 w-full object-cover" />
+              <canvas ref={canvasRef} className="hidden" />
             </div>
-            <h1 className="text-3xl font-semibold text-slate-900">Join Split Session</h1>
-            <p className="mt-2 text-base text-slate-500">
-              Paste the session link you received to join
+            <p className="my-3 text-center text-base font-medium" aria-live="polite">
+              {scanError ? "" : scannerActive ? "Point your camera at the QR code" : "Opening your camera..."}
             </p>
+            {scanError && <Notice tone="bad" role="alert" className="mb-3">{scanError}</Notice>}
+            <LoadingButton fullWidth size="lg" variant="outline" icon={<FaStop aria-hidden="true" />} onClick={() => { setScanError(""); setScannerOpen(false); }}>
+              Stop camera
+            </LoadingButton>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="flex w-full flex-col items-center gap-3 rounded-2xl bg-leaf px-4 py-9 text-white hover:bg-leaf-dark"
+          >
+            <FaQrcode className="text-6xl" aria-hidden="true" />
+            <span className="font-display text-2xl font-bold">Scan QR code</span>
+            <span className="text-base">Opens your camera</span>
+          </button>
+        )}
+      </section>
+
+      <section className="card space-y-5">
+        <h2 className="text-xl">No QR code nearby?</h2>
+        <form onSubmit={(e) => { e.preventDefault(); handleJoinSession(); }}>
+          <label htmlFor="sessionLink" className="mb-2 block text-base font-bold">
+            Paste the link your friend sent
+          </label>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <input
+              type="text"
+              id="sessionLink"
+              value={sessionLink}
+              onChange={(e) => setSessionLink(e.target.value)}
+              placeholder="https://"
+              autoComplete="off"
+              className="field"
+            />
+            <LoadingButton type="submit" variant="secondary" className="shrink-0">Join</LoadingButton>
           </div>
-
-          <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="sessionLink" className="block text-sm font-semibold text-slate-700 mb-2">
-                  Session Link
-                </label>
-                <input
-                  type="text"
-                  id="sessionLink"
-                  value={sessionLink}
-                  onChange={(e) => setSessionLink(e.target.value)}
-                  placeholder="https://example.com/session/join?splitId=... or https://example.com/group/join?groupId=..."
-                  className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-base text-slate-900 placeholder-slate-400 transition focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleJoinSession}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-emerald-300/40 transition hover:bg-emerald-500"
-              >
-                Continue
-                <FaArrowRight className="text-sm" />
-              </button>
-
-              <div className="pt-2">
-                {!scannerOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => setScannerOpen(true)}
-                    className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-8 py-3 text-sm font-semibold text-slate-700 transition hover:bg-zinc-50"
-                  >
-                    <FaQrcode className="text-base" />
-                    Scan QR to Join
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setScannerOpen(false)}
-                    className="flex w-full items-center justify-center gap-2 rounded-full border border-rose-300 bg-rose-50 px-8 py-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
-                  >
-                    <FaStop className="text-sm" />
-                    Stop Scanner
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadDecoding}
-                  className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-8 py-3 text-sm font-semibold text-slate-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <FaImage className="text-sm" />
-                  {uploadDecoding ? "Decoding QR image..." : "Upload QR Image"}
-                </button>
-              </div>
-
-              {scannerOpen && (
-                <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-black/90">
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className="h-64 w-full object-cover"
-                  />
-                  <canvas ref={canvasRef} className="hidden" />
-                  <div className="bg-zinc-900 px-4 py-3 text-xs text-zinc-200">
-                    {scannerActive
-                      ? "Point your camera at the session/group QR code"
-                      : "Starting camera scanner..."}
-                  </div>
-                </div>
-              )}
-
-              {scanError && (
-                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                  {scanError}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-6 rounded-xl bg-zinc-50 p-4">
-              <p className="text-xs font-semibold text-slate-600 mb-2">How to join:</p>
-              <ol className="text-xs text-slate-500 space-y-1 list-decimal list-inside">
-                <li>Ask the host to share a link or QR code</li>
-                <li>Paste link, scan live QR, or upload QR image</li>
-                <li>Continue to join the split/group</li>
-              </ol>
-            </div>
-          </div>
+        </form>
+        <div className="border-t border-line pt-5">
+          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" aria-label="QR picture" />
+          <LoadingButton
+            fullWidth
+            variant="outline"
+            loading={uploadDecoding}
+            loadingText="Reading the picture..."
+            icon={<FaImage aria-hidden="true" />}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Use a picture of the QR code
+          </LoadingButton>
         </div>
-      </main>
-    </div>
+      </section>
+    </DashboardShell>
   );
 }

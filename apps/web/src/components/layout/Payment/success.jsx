@@ -10,13 +10,20 @@
  * @module components/layout/Payment/success
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../../config/config";
 import { base64Decode } from "../../../utills/helper";
 import { formatNPR } from "../../../utills/formatNPR";
-import { FaCheckCircle, FaSpinner, FaArrowRight } from "react-icons/fa";
 import LoadingButton from "../../common/LoadingButton";
+import ResultPage from "./ResultPage";
+
+const Row = ({ label, strong, children }) => (
+  <div className="flex items-baseline justify-between gap-4">
+    <dt className="shrink-0 text-muted">{label}</dt>
+    <dd className={`min-w-0 text-right wrap-anywhere ${strong ? "text-xl font-bold" : "font-medium"}`}>{children}</dd>
+  </div>
+);
 
 export default function PaymentSuccess() {
   const [isLoading, setIsLoading] = useState(true);
@@ -81,91 +88,41 @@ export default function PaymentSuccess() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4">
-        <div className="rounded-3xl border border-zinc-200 bg-white p-8 text-center shadow-2xs max-w-md w-full space-y-4">
-          <span className="flex h-14 w-14 mx-auto items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-            <FaSpinner className="animate-spin text-2xl" />
-          </span>
-          <h1 className="text-xl font-semibold text-slate-900">Verifying your payment...</h1>
-          <p className="text-xs text-slate-500">
-            Communicating with payment gateway to confirm the transaction.
-          </p>
-        </div>
-      </div>
+      <ResultPage tone="wait" title="Checking your payment...">
+        Please keep this page open. It only takes a moment.
+      </ResultPage>
     );
   }
 
   if (verificationError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4">
-        <div className="rounded-3xl border border-zinc-200 bg-white p-8 text-center shadow-2xs max-w-md w-full space-y-4">
-          <h1 className="text-xl font-semibold text-slate-900">Unable to Verify Payment</h1>
-          <p className="text-xs text-slate-500">
-            Your transaction was processed, but we couldn't confirm the final status. If
-            amount was deducted, it will reconcile automatically.
-          </p>
-          <p className="text-xs font-mono text-slate-500">Ref: {productId || "Unknown"}</p>
-          <LoadingButton fullWidth onClick={() => navigate("/dashboard")}>
-            Return to Dashboard
-          </LoadingButton>
-        </div>
-      </div>
+      <ResultPage
+        tone="warn"
+        title="We could not check this payment"
+        actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>}
+      >
+        Do not pay again yet. Look in your wallet first. If the money has left, contact us with this number: <strong className="break-all">{productId || "Unknown"}</strong>
+      </ResultPage>
     );
   }
 
+  const gateway = verifiedPayment?.gateway && String(verifiedPayment.gateway);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-12">
-      <div className="rounded-3xl border border-zinc-200 bg-white p-8 text-center shadow-2xs max-w-md w-full space-y-6">
-        <span className="flex h-16 w-16 mx-auto items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-          <FaCheckCircle className="text-3xl" />
-        </span>
-
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Payment Successful!</h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Your split settlement has been recorded and verified.
-          </p>
-        </div>
-
-        {/* Details Card */}
-        <div className="transaction-details rounded-2xl bg-zinc-50 p-4 border border-zinc-200 text-left space-y-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500">Amount Paid</span>
-            <span className="font-semibold text-slate-900 text-sm">
-              {verifiedPayment?.currency ? `${verifiedPayment.currency} ${verifiedPayment.amount}` : formatNPR(verifiedPayment?.amount || 0)}
-            </span>
-          </div>
-          {verifiedPayment?.gateway && (
-            <div className="flex items-center justify-between text-xs border-t border-zinc-200/60 pt-2">
-              <span className="text-slate-500">Payment Gateway</span>
-              <span className="font-semibold text-slate-800 capitalize">
-                {String(verifiedPayment.gateway).charAt(0).toUpperCase() + String(verifiedPayment.gateway).slice(1)}
-              </span>
-            </div>
-          )}
-          <div className="flex items-center justify-between text-xs border-t border-zinc-200/60 pt-2">
-            <span className="text-slate-500">Transaction ID</span>
-            <span className="font-mono text-slate-700 truncate max-w-45">
-              {productId}
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-xs border-t border-zinc-200/60 pt-2">
-            <span className="text-slate-500">Status</span>
-            <span className="font-semibold text-emerald-600 uppercase">Confirmed</span>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <LoadingButton
-            fullWidth
-            size="lg"
-            onClick={() => navigate("/dashboard")}
-            icon={<FaArrowRight />}
-          >
-            Go to Dashboard
-          </LoadingButton>
-        </div>
-      </div>
-    </div>
+    <ResultPage
+      tone="good"
+      title="Payment done"
+      actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>}
+      details={
+        <dl className="transaction-details mt-6 space-y-3 border-t border-dashed border-line pt-5 text-left text-base">
+          <Row label="You paid" strong>
+            {verifiedPayment?.currency ? `${verifiedPayment.currency} ${verifiedPayment.amount}` : formatNPR(verifiedPayment?.amount || 0)}
+          </Row>
+          {gateway && <Row label="With">{gateway.toLowerCase() === "esewa" ? "eSewa" : gateway.charAt(0).toUpperCase() + gateway.slice(1)}</Row>}
+          <Row label="Payment number">{productId}</Row>
+        </dl>
+      }
+    >
+      Your friends can see that you have paid.
+    </ResultPage>
   );
 }

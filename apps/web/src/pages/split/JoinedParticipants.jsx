@@ -1,43 +1,27 @@
 /**
- * @fileoverview Joined Participants / Session Lobby Page
- * @description Displays all participants who have joined the current session.
- *              Key Features:
- *              - Live real-time participant cards with ConnectionPill
- *              - Host can add local participants directly via fast entry
- *              - Host-controlled progression with sticky mobile CTA
- *              - Accessible leave session action
- *
+ * @fileoverview Waiting room: who has joined this bill. The person who made it
+ *               can add friends without a phone and move everyone on.
  * @module pages/split/JoinedParticipants
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import SideBar from "../../components/layout/Dashboard/SideBar";
-import TopBar from "../../components/layout/Dashboard/TopBar";
-import { FaUsers, FaArrowRight, FaQrcode } from "react-icons/fa";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import { FaCheckCircle, FaQrcode, FaSpinner } from "react-icons/fa";
 import api from "../../config/config";
 import { useAuth } from "../../context/authState";
 import useSessionSocket, { emitHostNavigate } from "../../hooks/useSessionSocket";
 import { useWaitForBill } from "../../hooks/useAutoRefresh";
 import toast from "react-hot-toast";
 import { ConnectionPill, ParticipantListSkeleton } from "../../components/common/primitives";
+import { ActionBar, Face, FlowSteps, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import ParticipantEntry from "../../components/common/ParticipantEntry";
-import { getInitials, queryParam, buildPath } from "../../utills/helper";
-
-const AVATAR_PALETTE = [
-  "bg-emerald-100 text-emerald-800 border-emerald-300",
-  "bg-blue-100 text-blue-800 border-blue-300",
-  "bg-purple-100 text-purple-800 border-purple-300",
-  "bg-amber-100 text-amber-800 border-amber-300",
-  "bg-rose-100 text-rose-800 border-rose-300",
-  "bg-teal-100 text-teal-800 border-teal-300",
-];
+import { queryParam, buildPath } from "../../utills/helper";
 
 export default function SessionLobby() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
@@ -198,171 +182,81 @@ export default function SessionLobby() {
   };
 
   return (
-    <div className="flex min-h-screen bg-zinc-50 pb-24 md:pb-8 overflow-x-hidden w-full">
-      <TopBar
-        onMenuToggle={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        isOpen={isMobileMenuOpen}
-      />
-      <SideBar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
+    <DashboardShell hideBottomNav backTo="/dashboard">
+      <FlowSteps step={2} />
+      <PageTitle title="Is everyone here?" aside={<ConnectionPill status={connectionStatus} />}>
+        {session?.name ? `${session.name}. ` : ""}Friends show up here when they join.
+      </PageTitle>
 
-      <main className="ml-0 flex-1 px-4 py-6 pt-20 md:ml-56 md:px-8 md:pt-6 overflow-x-hidden w-full max-w-full">
-        <div className="mx-auto max-w-2xl space-y-6">
-          {/* Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                  Lobby
+      <section className="card">
+        <h2 className="mb-3 text-xl" aria-live="polite">
+          {uniqueParticipants.length === 1 ? "1 person" : `${uniqueParticipants.length} people`}
+        </h2>
+        {loading ? (
+          <ParticipantListSkeleton />
+        ) : uniqueParticipants.length === 0 ? (
+          <p className="py-6 text-center text-base text-muted">Nobody has joined yet. Show them the QR code.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {uniqueParticipants.map((p) => (
+              <li key={p.id} className="flex min-h-16 items-center gap-3 py-2">
+                <Face name={p.name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-bold leading-snug wrap-break-word">{p.name}</span>
+                  <span className="flex gap-2 text-sm text-muted">
+                    {p.isYou && <span>You</span>}
+                    {p.isHost && <span>Made this split</span>}
+                    {p.isGuest && !p.isHost && <span>No phone</span>}
+                  </span>
                 </span>
-                <ConnectionPill status={connectionStatus} />
-              </div>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-                Everyone In?
-              </h1>
-              <p className="mt-1 text-sm text-slate-500">
-                {session?.name ? `${session.name} — participants will appear below as they join.` : "Everyone who joins this table will appear below."}
-              </p>
-            </div>
+                {p.isGuest && canAddGuests ? (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveGuest(p)}
+                    disabled={guestBusy}
+                    aria-label={`Remove ${p.name}`}
+                    className="min-h-12 rounded-xl px-3 text-base font-bold text-chilli hover:bg-chilli-soft disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <FaCheckCircle className="mr-2 shrink-0 text-2xl text-leaf" aria-label="Joined" />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  buildPath("/split/ready", { splitId, sessionId, type, groupId })
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-zinc-50 transition cursor-pointer"
-            >
-              <FaQrcode />
-              <span>Show QR</span>
-            </button>
-          </div>
+      <LoadingButton
+        fullWidth
+        variant="outline"
+        icon={<FaQrcode aria-hidden="true" />}
+        onClick={() => navigate(buildPath("/split/ready", { splitId, sessionId, type, groupId }))}
+      >
+        Show the QR code
+      </LoadingButton>
 
-          {/* Quick Add Form (For Host) */}
-          {canAddGuests && (
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1">
-                Quick Add Friend (Without QR)
-              </label>
-              <p className="mb-2 text-[11px] text-slate-500">
-                For friends without a phone. You&apos;ll settle their share on their behalf.
-              </p>
-              <ParticipantEntry
-                participants={[]}
-                onChange={handleAddParticipant}
-                disabled={guestBusy}
-                placeholder="Type friend's name and press Enter..."
-              />
-            </div>
-          )}
+      {canAddGuests && (
+        <section className="card">
+          <h2 className="text-xl">Someone without a phone?</h2>
+          <p className="mb-3 text-base text-muted">Add their name. You can mark their share as paid later.</p>
+          <ParticipantEntry participants={[]} onChange={handleAddParticipant} disabled={guestBusy} placeholder="Friend's name" />
+        </section>
+      )}
 
-          {/* Participants Card */}
-          <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xs">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-700">
-                <FaUsers className="text-emerald-500" />
-                <span>Participants ({uniqueParticipants.length})</span>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              {loading ? (
-                <ParticipantListSkeleton />
-              ) : uniqueParticipants.length === 0 ? (
-                <div className="py-10 text-center text-slate-500">
-                  <p className="text-sm font-medium">Waiting for participants to join...</p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {uniqueParticipants.map((p, idx) => {
-                    const colorClass =
-                      AVATAR_PALETTE[idx % AVATAR_PALETTE.length];
-                    return (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between rounded-2xl border border-zinc-100 bg-zinc-50/60 p-3.5 transition hover:border-zinc-200"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-semibold ${colorClass}`}
-                          >
-                            {getInitials(p.name)}
-                          </span>
-                          <div>
-                            <span className="text-sm font-semibold text-slate-900">
-                              {p.name}
-                            </span>
-                            {p.isYou && (
-                              <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                You
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {p.isHost ? (
-                          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                            Host
-                          </span>
-                        ) : p.isGuest ? (
-                          <span className="flex items-center gap-2">
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              Guest
-                            </span>
-                            {canAddGuests && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveGuest(p)}
-                                disabled={guestBusy}
-                                aria-label={`Remove ${p.name}`}
-                                className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 cursor-pointer"
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-zinc-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                            Joined
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {/* Sticky Bottom Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-zinc-200 bg-white/95 p-3.5 backdrop-blur-md shadow-lg md:left-56">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold text-slate-800">
-              {uniqueParticipants.length} people joined
-            </p>
-            <p className="text-[11px] text-slate-500">
-              {isCurrentUserHost ? "Ready to add bill items" : "Waiting for host to begin"}
-            </p>
-          </div>
-
-          {isCurrentUserHost ? (
-            <LoadingButton
-              size="lg"
-              onClick={handleContinue}
-              icon={<FaArrowRight />}
-            >
-              Scan & Add Items
-            </LoadingButton>
-          ) : (
-            <span className="text-xs font-semibold text-slate-500">
-              Waiting for host...
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
+      <ActionBar>
+        {isCurrentUserHost ? (
+          <LoadingButton fullWidth size="lg" onClick={handleContinue}>
+            Next: add the bill
+          </LoadingButton>
+        ) : (
+          <p role="status" className="flex min-h-13 items-center justify-center gap-3 text-center text-base font-bold">
+            <FaSpinner className="shrink-0 animate-spin text-leaf" aria-hidden="true" />
+            Your friend is adding the bill. Please wait.
+          </p>
+        )}
+      </ActionBar>
+    </DashboardShell>
   );
 }

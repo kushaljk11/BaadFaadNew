@@ -14,14 +14,15 @@
  * @param {object} [opts]
  * @param {boolean} [opts.showSymbol=true] - Prefix result with currency symbol ("रु ").
  * @param {string} [opts.symbol='रु'] - Currency symbol to display.
- * @param {number} [opts.decimals=2] - Number of fractional digits.
+ * @param {number} [opts.decimals] - Fractional digits. By default whole rupees show none ("रु 600") and paisa show two.
  * @returns {string}
  */
-export function formatNPR(value, { showSymbol = true, symbol = 'रु', decimals = 2 } = {}) {
+export function formatNPR(value, { showSymbol = true, symbol = 'रु', decimals } = {}) {
   const num = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const digits = decimals ?? (Math.round(num * 100) % 100 === 0 ? 0 : 2);
   const formatted = num.toLocaleString('en-NP', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   });
   return showSymbol ? `${symbol}\u00a0${formatted}` : formatted;
 }

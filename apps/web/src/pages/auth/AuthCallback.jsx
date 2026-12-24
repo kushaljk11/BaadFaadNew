@@ -7,10 +7,11 @@
  *
  * @module pages/auth/AuthCallback
  */
-import React, { useEffect, useContext, useRef } from 'react';
+import { useEffect, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/authState';
 import api from '../../config/config';
+import ResultPage from '../../components/layout/Payment/ResultPage';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -96,9 +97,7 @@ const AuthCallback = () => {
   }, [navigate, login]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <p className="text-gray-600">Authenticating...</p>
-    </div>
+    <ResultPage tone="wait" title="Signing you in...">This only takes a moment.</ResultPage>
   );
 };
 

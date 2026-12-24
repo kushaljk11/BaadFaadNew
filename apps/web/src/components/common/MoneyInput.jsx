@@ -77,20 +77,20 @@ export default function MoneyInput({
   return (
     <div className={`w-full ${className}`}>
       {label && (
-        <label htmlFor={inputId} className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700">
-          {label} {required && <span className="text-red-500">*</span>}
+        <label htmlFor={inputId} className="mb-1.5 block text-base font-bold text-ink">
+          {label} {required && <span className="text-chilli">*</span>}
         </label>
       )}
       <div
-        className={`relative flex items-center rounded-2xl border transition-all ${
+        className={`relative flex min-h-13 items-center rounded-[0.875rem] border-2 ${
           displayError
-            ? 'border-red-400 bg-red-50/30 ring-2 ring-red-100'
+            ? 'border-chilli bg-white'
             : disabled
-            ? 'border-zinc-200 bg-zinc-100 opacity-70'
-            : 'border-zinc-300 bg-white focus-within:border-emerald-500 focus-within:ring-3 focus-within:ring-emerald-100 hover:border-zinc-400'
+            ? 'border-line bg-page opacity-70'
+            : 'border-line bg-white focus-within:border-leaf focus-within:ring-4 focus-within:ring-mint-soft'
         }`}
       >
-        <span className="pointer-events-none select-none pl-3.5 pr-2 text-sm font-semibold text-slate-500">
+        <span className="pointer-events-none select-none pl-4 pr-2 text-lg font-bold text-muted">
           रु
         </span>
         <input
@@ -104,15 +104,15 @@ export default function MoneyInput({
           onChange={handleRawChange}
           onBlur={handleBlur}
           placeholder={placeholder}
-          className="w-full rounded-2xl bg-transparent py-3 pr-3.5 text-base font-semibold text-slate-900 placeholder:text-zinc-400 focus:outline-none"
+          className="w-full rounded-2xl bg-transparent py-2 pr-4 text-lg font-bold text-ink placeholder:font-normal placeholder:text-[#6a7f76] focus:outline-none"
         />
       </div>
       {displayError ? (
-        <p className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+        <p className="mt-1.5 text-sm font-medium text-chilli" role="alert">
           {displayError}
         </p>
       ) : helperText ? (
-        <p className="mt-1 text-xs text-slate-500">{helperText}</p>
+        <p className="mt-1 text-sm text-muted">{helperText}</p>
       ) : null}
     </div>
   );
