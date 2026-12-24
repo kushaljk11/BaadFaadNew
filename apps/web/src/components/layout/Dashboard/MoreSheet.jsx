@@ -32,7 +32,7 @@ export default function MoreSheet({ onClose }) {
       {user && <Link to="/pay-me" onClick={onClose} className={row}><FaWallet className="text-lg text-leaf" aria-hidden="true" />{t("How friends pay me")}</Link>}
       <LocaleButtons className={row} />
       <TextSizeButton className={row} />
-      <Link to="/contact" onClick={onClose} className={row}><FaQuestionCircle className="text-lg text-leaf" aria-hidden="true" />{t("Get help")}</Link>
+      <Link to="/help" onClick={onClose} className={row}><FaQuestionCircle className="text-lg text-leaf" aria-hidden="true" />{t("Get help")}</Link>
       <Link to="/about" onClick={onClose} className={row}><FaInfoCircle className="text-lg text-leaf" aria-hidden="true" />{t("About BaadFaad")}</Link>
       <p className="flex gap-6 px-4 text-sm text-muted">
         <Link to="/privacy" onClick={onClose} className="flex min-h-12 items-center underline underline-offset-4">{t("Privacy")}</Link>

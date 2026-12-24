@@ -24,8 +24,9 @@ export default function Footer() {
           <nav aria-label="Pages">
             <h2 className="mb-2 text-xl">Links</h2>
             <Link to="/about" className={row}>About us</Link>
-            <a href="/#features" className={row}>Features</a>
-            <a href="/#how-it-works" className={row}>How it works</a>
+            <Link to="/features" className={row}>Features</Link>
+            <Link to="/how-it-works" className={row}>How it works</Link>
+            <Link to="/install" className={row}>Install</Link>
             <Link to="/contact" className={row}>Contact</Link>
             <Link to="/privacy" className={row}>Privacy</Link>
             <Link to="/terms" className={row}>Rules</Link>
@@ -35,7 +36,7 @@ export default function Footer() {
             <Link to="/login" className={row}>Sign in</Link>
             <Link to="/join-session" className={row}>Join a split</Link>
             <Link to="/split/create" className={row}>Start a split</Link>
-            <Link to="/contact" className={row}>Help and support</Link>
+            <Link to="/help" className={row}>Help and support</Link>
           </nav>
         </div>
         <div aria-hidden="true" className="mt-12 text-center">

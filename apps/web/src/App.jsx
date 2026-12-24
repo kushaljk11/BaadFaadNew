@@ -17,6 +17,7 @@ import { AuthProvider } from './context/authContext'
 import { useAuth } from './context/authState'
 import ProtectedRoute from './components/common/ProtectedRoute'
 import PublicRoute from './components/common/PublicRoute'
+import ScrollKeeper from './components/common/ScrollKeeper'
 import Loader from './components/common/Loader'
 import { useLocaleKey } from './utills/i18n'
 import useNetworkStatus from './hooks/useNetworkStatus'
@@ -41,6 +42,10 @@ const lazyPage = (load) =>
   )
 
 const AboutUs = lazyPage(() => import('./pages/landing/AboutUs'))
+const Features = lazyPage(() => import('./pages/landing/Features'))
+const HowItWorks = lazyPage(() => import('./pages/landing/HowItWorks'))
+const Help = lazyPage(() => import('./pages/landing/Help'))
+const Install = lazyPage(() => import('./pages/landing/Install'))
 const Contact = lazyPage(() => import('./pages/landing/Contact'))
 const Home = lazyPage(() => import('./pages/Dashboard/Home'))
 const CreateSplit = lazyPage(() => import('./pages/split/CreateSplit'))
@@ -93,9 +98,14 @@ function AppContent() {
       <Router key={locale}>
         <ErrorBoundary>
           <Suspense fallback={LOADER}>
+            <ScrollKeeper />
             <Routes>
               {/* Public Routes */}
               <Route path="/" element={<Landing />} />
+              <Route path="/features" element={<Features />} />
+              <Route path="/how-it-works" element={<HowItWorks />} />
+              <Route path="/help" element={<Help />} />
+              <Route path="/install" element={<Install />} />
               <Route path="/about" element={<AboutUs />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/privacy" element={<Privacy />} />

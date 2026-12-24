@@ -1,6 +1,6 @@
 import { assertNoHorizontalOverflow, assertNoSeriousAccessibilityViolations, expect, json, signIn, test, widths } from './helpers.js';
 
-for (const path of ['/', '/about', '/contact', '/login', '/privacy', '/terms']) {
+for (const path of ['/', '/features', '/how-it-works', '/help', '/install', '/about', '/contact', '/login', '/privacy', '/terms']) {
   test(`${path} has no serious accessibility violations`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('body')).toBeVisible();
@@ -8,7 +8,7 @@ for (const path of ['/', '/about', '/contact', '/login', '/privacy', '/terms']) 
   });
 }
 
-for (const path of ['/', '/login', '/privacy', '/terms']) {
+for (const path of ['/', '/features', '/how-it-works', '/help', '/install', '/login', '/privacy', '/terms']) {
   // The landing page draws in 3D, so its widths are shared between tests.
   for (const some of path === '/' ? [widths.slice(0, 5), widths.slice(5)] : [widths]) {
     test(`${path} stays within the screen at ${some.join(', ')}px`, async ({ page }) => {
@@ -307,12 +307,40 @@ test('a failed guest login tells the visitor', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Server is busy');
 });
 
-test('landing demo splits the bill between the friends who are there', async ({ page }) => {
-  await page.goto('/');
+test('demo splits the bill between the friends who are there', async ({ page }) => {
+  await page.goto('/how-it-works');
   const friends = page.getByRole('group', { name: 'Who was at dinner' });
   await expect(page.getByText('5 people pay रु\u00a0850 each')).toBeAttached();
   await friends.getByRole('button', { name: 'Regan' }).click();
   await expect(page.getByText('4 people pay रु\u00a01,062.50 each')).toBeAttached();
+});
+
+test('public pages open at the top, Back returns to the same place, and old links still work', async ({ page }) => {
+  await page.goto('/features');
+  await expect(page).toHaveTitle('Features - BaadFaad');
+  await page.getByRole('contentinfo').getByRole('link', { name: 'How it works' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('3 simple steps to harmony');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'How it works' })).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(page).toHaveTitle('Features - BaadFaad');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await page.goto('/#features');
+  await expect(page).toHaveURL(/\/features$/);
+});
+
+test('the browser install offer survives moving to the install page', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const offer = new Event('beforeinstallprompt', { cancelable: true });
+    offer.prompt = () => { window.asked = true; };
+    offer.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(offer);
+  });
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Install' }).click();
+  await page.getByRole('button', { name: 'Install app' }).click();
+  await expect(page.getByText('Installed on this device')).toBeVisible();
+  expect(await page.evaluate(() => window.asked)).toBe(true);
 });
 
 test('home says who to pay and who will pay, and bigger text is remembered', async ({ page }) => {
@@ -428,4 +456,22 @@ test('friends are added with an email, and a wrong one is caught', async ({ page
   await assertNoSeriousAccessibilityViolations(page);
   await page.getByRole('button', { name: 'Next: invite friends' }).click();
   await expect.poll(() => sent?.participants).toEqual([{ name: 'Asha', email: 'asha@example.com' }, { name: 'Buwa', email: '' }]);
+});
+
+test('the phone menu fills the screen, passes accessibility checks and leads to a page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  await assertNoSeriousAccessibilityViolations(page);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await menu.getByRole('link', { name: 'Help' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can we help?');
+  await page.getByText('Does BaadFaad hold my money?').click();
+  await expect(page.getByText('the money goes straight to them')).toBeVisible();
+  await assertNoHorizontalOverflow(page);
 });

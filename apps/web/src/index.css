@@ -151,10 +151,12 @@
   --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
   --animate-float: float 5s ease-in-out infinite;
   --animate-pop: pop 0.7s var(--ease-spring) backwards;
+  --animate-drop: drop 0.55s var(--ease-smooth) backwards;
   --animate-peek: peek 1s var(--ease-smooth) backwards;
 
   @keyframes float { 50% { translate: 0 -10px; } }
   @keyframes pop { from { scale: 0.4; } }
+  @keyframes drop { from { translate: 0 -100%; } }
   @keyframes peek { from { translate: 0 70%; } }
 }
 
@@ -236,6 +238,6 @@
 }
 
 @layer base {
-  /* "How it works" and "Features" glide there. Only on the landing page. */
-  html:has([data-chapter]) { scroll-behavior: smooth; }
+  /* Keeps what you reach with the keyboard out from under the floating bar. */
+  html:has([data-bar]) { scroll-padding-top: 6rem; }
 }

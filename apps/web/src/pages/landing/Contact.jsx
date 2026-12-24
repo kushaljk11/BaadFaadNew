@@ -6,8 +6,7 @@ import { useState } from "react";
 import { FaCheckCircle, FaEnvelope } from "react-icons/fa";
 import LoadingButton from "../../components/common/LoadingButton";
 import { Notice } from "../../components/common/kit";
-import Footer from "../../components/layout/landing/Footer";
-import Topbar from "../../components/layout/landing/Topbar";
+import PublicPage from "../../components/layout/landing/PublicPage";
 import api from "../../config/config";
 
 export default function Contact() {
@@ -42,9 +41,8 @@ export default function Contact() {
     }
   };
   return (
-    <div className="min-h-screen bg-page">
-      <Topbar />
-      <main className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:py-20">
+    <PublicPage title="Contact">
+      <div className="bg-page"><div className="mx-auto grid w-full max-w-6xl gap-10 px-4 pt-30 pb-12 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:pt-36 lg:pb-20">
         <section>
           <h1 className="text-[clamp(2.1rem,7.7vw,3.5rem)] leading-[0.95]! font-extrabold!">Let&apos;s talk asap.</h1>
           <p className="mt-6 max-w-md text-lg text-muted">
@@ -87,8 +85,7 @@ export default function Contact() {
             </form>
           )}
         </section>
-      </main>
-      <Footer />
-    </div>
+      </div></div>
+    </PublicPage>
   );
 }

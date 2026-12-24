@@ -3,8 +3,7 @@
  * @module pages/landing/AboutUs
  */
 import { Link } from "react-router-dom";
-import Footer from "../../components/layout/landing/Footer";
-import Topbar from "../../components/layout/landing/Topbar";
+import PublicPage from "../../components/layout/landing/PublicPage";
 import { Face } from "../../components/common/kit";
 
 const teamMembers = [
@@ -20,10 +19,8 @@ const bigLink = "press flex min-h-15 items-center justify-center rounded-2xl px-
 
 export default function AboutUs() {
   return (
-    <div className="min-h-screen bg-white">
-      <Topbar />
-      <main>
-        <section className="bg-marigold px-4 py-12 sm:px-6 lg:py-20">
+    <PublicPage title="About">
+        <section className="bg-marigold px-4 pt-30 pb-12 sm:px-6 lg:pt-36 lg:pb-20">
           <div className={`${wrap} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
             <div>
               <h1 className="text-[clamp(2.1rem,7.7vw,3.5rem)] leading-[0.95]! font-extrabold!">Built by Students. For real tables.</h1>
@@ -105,8 +102,6 @@ export default function AboutUs() {
             <Link to="/contact" className={`${bigLink} border-2 border-white/60 hover:bg-white/10`}>Contact us</Link>
           </div>
         </section>
-      </main>
-      <Footer />
-    </div>
+    </PublicPage>
   );
 }

@@ -37,10 +37,10 @@ function framing(w, h) {
   return { x: wide ? 0.23 : 0, y: wide ? 0.02 : 0.2, zoom: Math.min(0.92, (room / h) * (6.5 / 8.8)), dpr: wide ? 1.75 : 1.5 };
 }
 
-function Chapter({ light, id, last, children }) {
+function Chapter({ light, last, children }) {
   return (
-    <section id={id} data-chapter className={`pointer-events-none relative scroll-mt-18 ${light ? "text-white" : "text-ink"}`} style={{ height: `calc((100svh - 4.5rem) * ${last ? 1.25 : CHAPTER})` }}>
-      <div data-words className="sticky top-18 mx-auto flex h-[calc(100svh-4.5rem)] w-full max-w-6xl items-start px-4 pt-7 sm:px-6 sm:pt-12 lg:items-center lg:pt-0">
+    <section data-chapter className={`pointer-events-none relative ${light ? "text-white" : "text-ink"}`} style={{ height: `calc(100svh * ${last ? 1.25 : CHAPTER})` }}>
+      <div data-words className="sticky top-0 mx-auto flex h-svh w-full max-w-6xl items-start px-4 pt-26 sm:px-6 sm:pt-30 lg:items-center lg:pt-16">
         <div className="pointer-events-auto w-full max-w-xl">{children}</div>
       </div>
     </section>
@@ -86,7 +86,7 @@ export default function Story() {
 
     const progress = () => {
       const h = stage.current.clientHeight;
-      return Math.min(LAST, clamp((72 - root.current.getBoundingClientRect().top) / (h * CHAPTER * LAST)) * LAST);
+      return Math.min(LAST, clamp(-root.current.getBoundingClientRect().top / (h * CHAPTER * LAST)) * LAST);
     };
 
     // Everything that follows the scroll except the 3D itself.
@@ -211,7 +211,7 @@ export default function Story() {
 
   return (
     <div ref={root} className="relative">
-      <div ref={stage} aria-hidden="true" className="sticky top-18 h-[calc(100svh-4.5rem)] overflow-hidden">
+      <div ref={stage} aria-hidden="true" className="sticky top-0 h-svh overflow-hidden">
         {GROUNDS.map((color, i) => (
           <div key={i} data-ground className="absolute inset-0" style={{ background: color, clipPath: i ? "circle(0% at 50% 70%)" : "none" }} />
         ))}
@@ -229,7 +229,7 @@ export default function Story() {
         <canvas ref={canvas} className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${live ? "" : "opacity-0"}`} />
       </div>
 
-      <div className="relative -mt-[calc(100svh-4.5rem)]">
+      <div className="relative -mt-[100svh]">
         <Chapter light>
           <h1 className="text-[clamp(2.1rem,9.5vw,3.85rem)] leading-[1.08]! font-extrabold!">
             <span className="cut"><span>Split</span><span aria-hidden="true">Split</span></span> bills.<br />Not friendships.
@@ -239,7 +239,7 @@ export default function Story() {
           </p>
           <div className="mt-5 flex gap-3 sm:mt-8">
             <Link to="/login" className={`${bigLink} flex-1 bg-marigold text-ink hover:brightness-95 sm:flex-none`}>Start splitting</Link>
-            <a href="#how-it-works" className={`${bigLink} hidden border-2 border-white/60 hover:bg-white/10 sm:flex`}>See how it works</a>
+            <Link to="/how-it-works" className={`${bigLink} hidden border-2 border-white/60 hover:bg-white/10 sm:flex`}>See how it works</Link>
           </div>
           <div className="mt-8 hidden items-center gap-4 lg:flex">
             <Faces names={["Ujwal", "Rojash", "Samana", "Regan"]} />
@@ -267,7 +267,7 @@ export default function Story() {
         </Chapter>
 
         {steps.map((s, i) => (
-          <Chapter key={s.title} id={i === 0 ? "how-it-works" : undefined} light={i === 2} last={i === 2}>
+          <Chapter key={s.title} light={i === 2} last={i === 2}>
             {i === 0 && <h2 className="mb-2 text-xl sm:text-2xl lg:mb-6">3 simple steps to harmony</h2>}
             <span aria-hidden="true" className="block font-display text-[3.85rem] font-extrabold leading-[0.8] sm:text-[5.6rem] lg:text-[9rem]">{i + 1}</span>
             <h3 className="mt-3 text-4xl sm:text-5xl lg:mt-6"><span className="sr-only">Step {i + 1}: </span>{s.title}</h3>
