@@ -139,7 +139,7 @@ export default function Landing() {
         <section className="bg-mint-soft px-4 py-16 sm:px-6 lg:py-24">
           <div className={`${wrap} grid items-center gap-10 lg:grid-cols-2`}>
             <div>
-              <h2 className="text-4xl">Ready to kill the awkwardness?</h2>
+              <h2 className="text-3xl sm:text-4xl">Ready to kill the awkwardness?</h2>
               <p className="mt-4 max-w-xl text-lg">
                 Share the split link directly to your WhatsApp group. No more “Who owes how much?” messages at 11&nbsp;PM.
               </p>

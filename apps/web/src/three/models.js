@@ -180,16 +180,16 @@ export function receipt() {
     c.lineTo(0, h - 34); c.closePath();
     c.fillStyle = COLORS.paper; c.fill();
     c.fillStyle = COLORS.ink; c.textAlign = "center";
-    c.font = '800 74px "Baloo 2", sans-serif'; c.fillText("Momo Night", w / 2, 116);
+    c.font = '800 74px "Poppins", sans-serif'; c.fillText("Momo Night", w / 2, 116);
     c.strokeStyle = "#b9c9c0"; c.lineWidth = 5; c.setLineDash([16, 12]);
     [166, 640].forEach((y) => { c.beginPath(); c.moveTo(44, y); c.lineTo(w - 44, y); c.stroke(); });
-    c.font = '600 42px "Mukta", sans-serif';
+    c.font = '600 42px "Poppins", sans-serif';
     BILL.forEach(([name, price], i) => {
       const y = 246 + i * 84;
       c.textAlign = "left"; c.fillText(name, 44, y);
       c.textAlign = "right"; c.fillText(price, w - 44, y);
     });
-    c.font = '800 80px "Baloo 2", sans-serif';
+    c.font = '800 80px "Poppins", sans-serif';
     c.textAlign = "left"; c.fillText("Total", 44, 748);
     c.textAlign = "right"; c.fillText("4,250", w - 44, 748);
   });
@@ -222,7 +222,7 @@ export function coin(size = 0.26) {
   const face = new Mesh(new PlaneGeometry(size * 1.35, size * 1.35), new MeshStandardMaterial({
     map: canvasTexture(128, 128, (c) => {
       c.fillStyle = "#8a5200"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = '800 96px "Baloo 2", "Mukta", sans-serif'; c.fillText("रु", 64, 72);
+      c.font = '800 96px "Poppins", sans-serif'; c.fillText("रु", 64, 72);
     }),
     transparent: true, roughness: 0.6,
   }));
@@ -244,7 +244,7 @@ export function tag(text) {
       c.beginPath(); c.moveTo(w / 2 - 34, 84); c.lineTo(w / 2 - 8, 110); c.lineTo(w / 2 + 38, 56); c.stroke();
     } else {
       c.fillStyle = COLORS.ink; c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = '800 88px "Baloo 2", "Mukta", sans-serif'; c.fillText(text, w / 2, 90);
+      c.font = '800 88px "Poppins", sans-serif'; c.fillText(text, w / 2, 90);
     }
   });
   const m = new Mesh(new PlaneGeometry(1.35, 0.7), new MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, toneMapped: false }));

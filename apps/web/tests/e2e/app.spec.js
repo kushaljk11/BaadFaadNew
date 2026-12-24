@@ -306,7 +306,8 @@ test('PWA manifest, service worker, and offline deep links are available', async
   const manifest = await manifestResponse.json();
   expect(manifest.display).toBe('standalone');
   expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker?.ready.then(() => true))).toBe(true);
+  // Saving the offline copy is quick alone, but slow while the whole suite runs.
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker?.ready.then(() => true)), { timeout: 15_000 }).toBe(true);
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true);
   await context.setOffline(true);

@@ -12,8 +12,8 @@
  * every @layer utilities class.
  */
 @theme {
-  --font-sans: "Mukta", "Noto Sans Devanagari", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display: "Baloo 2", "Mukta", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Poppins", "Noto Sans Devanagari", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Poppins", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
 
   --color-ink: #0c3326;
   --color-muted: #4a6158;
@@ -68,6 +68,7 @@
   h1, h2, h3 {
     font-family: var(--font-display);
     font-weight: 700;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
   button, summary, [role="button"] {

@@ -42,7 +42,7 @@ export default function FeatureTiles() {
         <span className="flex h-52 items-end gap-3">
           {[["Regan", 40], ["You", 92], ["Asha", 46]].map(([name, height], n) => (
             <span key={name} className="flex h-full flex-col items-center justify-end gap-2">
-              {n === 1 && <span className="v-drop rounded-full bg-chilli px-3 py-1 text-xs font-bold text-white" style={{ animationDelay: "0.7s" }}>Too much</span>}
+              {n === 1 && <span className="v-drop whitespace-nowrap rounded-full bg-chilli px-3 py-1 text-xs font-bold text-white" style={{ animationDelay: "0.7s" }}>Too much</span>}
               <span className={`v-grow w-16 rounded-t-2xl ${n === 1 ? "bg-chilli" : "bg-[#f09a80]"}`} style={{ height: `${height * 0.65}%`, animationDelay: `${n * 0.12}s` }} />
               <span className="text-sm font-bold">{name}</span>
             </span>
@@ -93,7 +93,7 @@ export default function FeatureTiles() {
           {["Movie tickets", "Pizza", "Taxi home"].map((name, n) => (
             <span key={name} className="relative flex items-center justify-between rounded-2xl bg-white px-4 py-3 text-base font-bold">
               {name}<FaCheck className="text-leaf" />
-              <span className="v-sweep absolute left-3 right-12 top-[43%] h-1 origin-left rounded-full bg-leaf" style={{ animationDelay: `${0.4 + n * 0.25}s` }} />
+              <span className="v-sweep absolute left-3 right-12 top-1/2 h-1 origin-left rounded-full bg-leaf" style={{ animationDelay: `${0.4 + n * 0.25}s` }} />
             </span>
           ))}
         </span>

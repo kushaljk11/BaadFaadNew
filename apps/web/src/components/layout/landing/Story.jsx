@@ -147,7 +147,7 @@ export default function Story() {
           import("../../../three/tableScene"),
           // The bill and price tags are drawn with these fonts.
           Promise.race([
-            Promise.all([document.fonts.load('800 80px "Baloo 2"', "aरु"), document.fonts.load('600 42px "Mukta"', "aरु")]),
+            Promise.all([document.fonts.load('800 80px "Poppins"', "aरु"), document.fonts.load('600 42px "Poppins"', "aरु")]),
             new Promise((done) => { setTimeout(done, 2500); }),
           ]),
         ]);
@@ -207,7 +207,7 @@ export default function Story() {
 
       <div className="relative -mt-[calc(100svh-4.5rem)]">
         <Chapter light>
-          <h1 className="text-[clamp(2.9rem,12.5vw,6.25rem)] leading-[0.9]! font-extrabold!">
+          <h1 className="text-[clamp(2.5rem,12.5vw,5.5rem)] leading-[1.08]! font-extrabold!">
             <span className="cut"><span>Split</span><span aria-hidden="true">Split</span></span> bills.<br />Not friendships.
           </h1>
           <p className="mt-4 max-w-lg text-base sm:mt-6 sm:text-xl">
