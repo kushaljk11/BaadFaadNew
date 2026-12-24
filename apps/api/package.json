@@ -15,7 +15,7 @@
     "db:backfill:check": "node scripts/backfill-normalized-data.js",
     "db:backfill:apply": "node scripts/backfill-normalized-data.js --apply",
     "postinstall": "prisma generate",
-    "build": "prisma generate"
+    "build": "prisma generate && node scripts/migrate-on-deploy.js"
   },
   "keywords": [],
   "author": "",

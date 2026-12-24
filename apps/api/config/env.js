@@ -35,12 +35,16 @@ if (!process.env.DIRECT_URL && process.env.DATABASE_URL_UNPOOLED) {
 // Vercel storage integrations (e.g. Prisma Postgres) can add a custom prefix,
 // such as BAADFAAD_BACKEND_DATABASE_URL and BAADFAAD_BACKEND_DATABASE_URL_POOLED.
 // Fall back to those when the plain names aren't set.
+// PRISMA_DATABASE_URL can be a prisma+postgres:// address, which neither the app
+// nor migrations can use, so only plain PostgreSQL addresses count.
+const isPostgres = (url) => /^postgres(ql)?:\/\//.test(url || '');
 const findPrefixed = (suffix) =>
-  Object.keys(process.env).find((key) => key.endsWith(suffix) && key !== suffix && process.env[key]);
+  Object.keys(process.env).find((key) => key.endsWith(suffix) && key !== suffix && isPostgres(process.env[key]));
 
 if (!process.env.DATABASE_URL) {
   const key = findPrefixed('_DATABASE_URL_POOLED') || findPrefixed('_DATABASE_URL');
   if (key) process.env.DATABASE_URL = process.env[key];
+  else if (isPostgres(process.env.POSTGRES_URL)) process.env.DATABASE_URL = process.env.POSTGRES_URL;
 }
 if (!process.env.DIRECT_URL) {
   const key = findPrefixed('_DATABASE_URL');
