@@ -1,6 +1,6 @@
 /**
- * @fileoverview Remind people who still have to pay. The email comes from
- *               BaadFaad and does not name who asked for it.
+ * @fileoverview Remind people who still have to pay, and set the email of
+ *               friends who were added by name.
  * @module pages/group/Nudge
  */
 import { useState, useEffect, useMemo } from "react";
@@ -13,6 +13,47 @@ import { Face, PageTitle, Progress } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import { FaCheckCircle, FaPaperPlane } from "react-icons/fa";
 import { formatNPR } from "../../utills/formatNPR";
+import { isEmail, realEmail } from "../../utills/email";
+
+/** One field for the address of a friend who has no account. */
+function EmailForm({ member, onSave, onCancel }) {
+  const [value, setValue] = useState(member.email);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const fieldId = `email-${member.splitParticipantId}`;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const email = value.trim().toLowerCase();
+    if (!isEmail(email)) { setError("This email does not look right. Please check it."); return; }
+    setSaving(true);
+    const problem = await onSave(member, email);
+    if (problem) { setError(problem); setSaving(false); }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <label htmlFor={fieldId} className="block text-base font-bold">Email of {member.name}</label>
+      <input
+        id={fieldId}
+        type="email"
+        maxLength={320}
+        autoComplete="off"
+        autoCapitalize="none"
+        className="field mt-1"
+        value={value}
+        onChange={(e) => { setValue(e.target.value); setError(""); }}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${fieldId}-error` : undefined}
+      />
+      {error && <p id={`${fieldId}-error`} role="alert" className="mt-2 text-base font-bold text-chilli">{error}</p>}
+      <div className="mt-3 flex gap-3">
+        <LoadingButton type="submit" fullWidth variant="outline" loading={saving} loadingText="Saving...">Save email</LoadingButton>
+        {onCancel && <button type="button" onClick={onCancel} className="min-h-12 px-3 text-base font-bold text-leaf">Cancel</button>}
+      </div>
+    </form>
+  );
+}
 
 export default function Nudge() {
   const { groupId } = useParams();
@@ -23,6 +64,7 @@ export default function Nudge() {
   const [sendingAll, setSendingAll] = useState(false);
   const [sendingId, setSendingId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState(null);
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
   const currentUserId = storedUser?._id || storedUser?.id || "";
@@ -58,12 +100,7 @@ export default function Nudge() {
                 b.user?._id || b.user || b.participant?._id || b.participant || b._id || ""
               );
               const name = b.name || b.user?.name || b.participant?.name || "Participant";
-              const email =
-                b.email ||
-                b.user?.email ||
-                b.participant?.email ||
-                memberEmailById.get(participantId) ||
-                "";
+              const email = realEmail(b.email || b.user?.email || memberEmailById.get(participantId));
               const share = b.expenseShare ?? b.shareAmount ?? b.amount ?? 0;
               const merchantPaid = b.merchantContribution ?? b.paidAmount ?? 0;
               const netBalance = b.netBalance !== undefined ? b.netBalance : (merchantPaid - share);
@@ -73,7 +110,8 @@ export default function Nudge() {
                 : 0;
               const isSettled = !isDebtor || due <= 0 || b.paymentStatus === "paid";
               return {
-                _id: b.participant || b.user?._id || b._id,
+                _id: b._id || participantId,
+                hasAccount: Boolean(b.user),
                 splitParticipantId: b._id,
                 name,
                 email,
@@ -120,14 +158,29 @@ export default function Nudge() {
   // Derive each member's action at render time so it reflects the loaded
   // group/split (and therefore who is allowed to nudge).
   const members = useMemo(() => rawMembers.map((m) => {
-    const hasEmail = Boolean(String(m.email || "").trim()) && !/@local$/i.test(String(m.email));
     let action = "remind";
     if (!m.pending) action = "settled";
     else if (sentIds.has(m._id)) action = "sent";
     else if (!canCurrentUserNudge) action = "not-allowed";
-    else if (!hasEmail) action = "no-email";
+    else if (!realEmail(m.email)) action = "no-email";
     return { ...m, action };
   }), [rawMembers, sentIds, canCurrentUserNudge]);
+
+  const isSplitHost = String(splitData?.createdBy || "") === String(currentUserId);
+  const canEditEmail = (member) => isSplitHost && !member.hasAccount && Boolean(member.splitParticipantId);
+
+  /** Returns what went wrong, or "" when the address was saved. */
+  const saveEmail = async (member, email) => {
+    try {
+      await api.put(`/splits/${splitData._id}/people/${member.splitParticipantId}/email`, { email });
+      setMembers((prev) => prev.map((m) => (m._id === member._id ? { ...m, email } : m)));
+      setEditingId(null);
+      toast.success(`Email saved for ${member.name}`);
+      return "";
+    } catch (err) {
+      return err?.response?.data?.message || "We could not save this email. Please try again.";
+    }
+  };
 
   const handleSendNudge = async (member, { silent = false } = {}) => {
     if (!member.email) {
@@ -235,7 +288,7 @@ export default function Nudge() {
   return (
     <DashboardShell backTo={backTo}>
       <PageTitle title="Remind people to pay">
-        We send a kind email from BaadFaad. It does not say who asked us to send it.
+        We send them a kind email with your name and what is left to pay.
       </PageTitle>
 
       <section className="card" aria-label="Progress">
@@ -256,11 +309,16 @@ export default function Nudge() {
               <li key={`${member._id || "member"}-${idx}`} className="card">
                 <div className="flex items-center gap-3">
                   <Face name={member.name} />
-                  <p className="min-w-0 flex-1 text-lg font-bold leading-snug wrap-break-word">{member.name}</p>
+                  <p className="min-w-0 flex-1 text-lg font-bold leading-snug wrap-anywhere">
+                    {member.name}
+                    {member.email && isSplitHost && <span className="block text-sm font-medium text-muted">{member.email}</span>}
+                  </p>
                   <p className="shrink-0 font-display text-xl font-bold text-chilli">{member.amount}</p>
                 </div>
                 <div className="mt-3">
-                  {member.action === "remind" ? (
+                  {canEditEmail(member) && (member.action === "no-email" || editingId === member._id) ? (
+                    <EmailForm member={member} onSave={saveEmail} onCancel={editingId === member._id ? () => setEditingId(null) : null} />
+                  ) : member.action === "remind" ? (
                     <LoadingButton
                       fullWidth
                       loading={sendingId === member._id}
@@ -278,6 +336,11 @@ export default function Nudge() {
                     <p className="text-base text-muted">
                       {member.action === "no-email" ? "No email address. Ask them yourself." : "Only the person who made the bill, or someone who gets money back, can send this."}
                     </p>
+                  )}
+                  {member.action === "remind" && editingId !== member._id && canEditEmail(member) && (
+                    <button type="button" onClick={() => setEditingId(member._id)} aria-label={`Change the email of ${member.name}`} className="mt-1 min-h-12 w-full text-base font-bold text-leaf">
+                      Change email
+                    </button>
                   )}
                 </div>
               </li>

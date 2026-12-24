@@ -60,6 +60,7 @@ function buildParticipantText(participants) {
  */
 export const createSplitSummaryTemplate = ({
 	recipientName = "Friend",
+	senderName = "",
 	groupName = "your group",
 	totalAmount = 0,
 	participantCount = 0,
@@ -68,7 +69,9 @@ export const createSplitSummaryTemplate = ({
 	recipientDue = 0,
 	participants = [],
 }) => {
-	const subject = `BaadFaad — Your split summary for ${groupName} (NPR ${Number(totalAmount).toLocaleString()})`;
+	const sender = String(senderName || "").replace(/\s+/g, " ").trim();
+	const why = sender ? `You got this email because ${sender} added you to a shared bill on BaadFaad.` : "";
+	const subject = `Your split summary for ${groupName}`;
 
 	const text = `Hi ${recipientName},
 
@@ -141,6 +144,7 @@ Thanks for using BaadFaad!`;
 						${buildParticipantRows(participants)}
 					</table>
 
+					${why ? `<p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">${escapeHtml(why)}</p>` : ""}
 					<p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Split smart. Stay friends. — BaadFaad</p>
 				</td>
 			</tr>

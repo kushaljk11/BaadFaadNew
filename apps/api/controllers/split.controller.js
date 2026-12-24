@@ -7,6 +7,7 @@ import {
   finalizeOwnedSplit,
   findSplitForUser,
   listSplitsForUser,
+  setSplitPersonEmail,
   updateOwnedSplit,
   updateSplitContributions,
   updateSplitParticipantStatus,
@@ -70,6 +71,18 @@ export const updateSplit = async (req, res) => {
     if (!split) return sendResponse(res, 404, false, 'Split not found');
     broadcastSplitEvent(split.id, 'split:updated', { splitId: split.id });
     return sendResponse(res, 200, true, 'Split updated successfully', { split });
+  } catch (error) { return fail(res, error); }
+};
+
+export const updatePersonEmail = async (req, res) => {
+  try {
+    const { id, splitParticipantId } = req.params;
+    const result = await setSplitPersonEmail({ id, ownerId: req.user.id, splitParticipantId, email: req.body.email });
+    if (result.status === 'not-found') return sendResponse(res, 404, false, 'Person not found');
+    if (result.status === 'has-account') return sendResponse(res, 409, false, 'This person uses the email of their own account');
+    if (result.status === 'duplicate-email') return sendResponse(res, 409, false, 'Someone here already uses that email');
+    broadcastSplitEvent(id, 'split:updated', { splitId: id });
+    return sendResponse(res, 200, true, 'Email saved', { split: result.split });
   } catch (error) { return fail(res, error); }
 };
 

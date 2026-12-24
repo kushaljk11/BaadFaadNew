@@ -5,7 +5,7 @@
 import { NavLink } from "react-router-dom";
 import { FaHome, FaPlus, FaUsers, FaBars, FaQrcode } from "react-icons/fa";
 
-const tab = "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs";
+const tab = "press flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs";
 const tabClass = ({ isActive }) => `${tab} ${isActive ? "font-bold text-leaf-dark bg-mint-soft" : "font-medium text-muted"}`;
 
 export default function BottomNav({ onOpenMore, menuOpen }) {
@@ -18,7 +18,7 @@ export default function BottomNav({ onOpenMore, menuOpen }) {
         <NavLink to="/dashboard" className={tabClass}><FaHome className="text-xl" aria-hidden="true" />Home</NavLink>
         <NavLink to="/join-session" className={tabClass}><FaQrcode className="text-xl" aria-hidden="true" />Join</NavLink>
         <NavLink to="/split/create" className="flex flex-1 flex-col items-center gap-1 pb-1.5 text-xs font-bold text-leaf-dark">
-          <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-xl text-white ring-4 ring-white">
+          <span className="press -mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-leaf text-xl text-white ring-4 ring-white">
             <FaPlus aria-hidden="true" />
           </span>
           Split

@@ -103,7 +103,7 @@ export default function CreateSplit() {
 
       const validParticipants = (participants || [])
         .filter((p) => p && p.name && p.name.trim())
-        .map((p) => ({ name: p.name.trim() }));
+        .map((p) => ({ name: p.name.trim(), email: p.email || "" }));
 
       if (validParticipants.length > 0) {
         splitPayload.participants = validParticipants;
@@ -242,8 +242,8 @@ export default function CreateSplit() {
 
         <div className="mt-5 space-y-6 border-t border-line pt-5">
           <div>
-            <h2 className="mb-2 text-xl">Add friends by name</h2>
-            <ParticipantEntry participants={participants} onChange={setParticipants} placeholder="Friend's name" />
+            <h2 className="mb-2 text-xl">Add friends</h2>
+            <ParticipantEntry participants={participants} onChange={setParticipants} />
           </div>
           <div>
             <h2 className="mb-2 text-xl">How do you want to share it?</h2>

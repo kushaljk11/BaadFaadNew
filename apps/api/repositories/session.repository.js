@@ -180,9 +180,10 @@ export async function canAccessRealtimeRoom(roomId, userId, hostOnly = false) {
 
 /**
  * Host adds a friend who has no account/phone to the live session. They get a
- * share like everyone else; the host settles on their behalf.
+ * share like everyone else; the host settles on their behalf. The email is only
+ * where their reminders go: it never links them to an account.
  */
-export async function addGuestToSession({ sessionId, hostId, name }) {
+export async function addGuestToSession({ sessionId, hostId, name, email = '' }) {
   const prisma = getPrisma();
   return prisma.$transaction(async (tx) => {
     const host = await tx.sessionParticipant.findFirst({ where: { sessionId, userId: hostId, isHost: true, leftAt: null } });
@@ -192,8 +193,13 @@ export async function addGuestToSession({ sessionId, hostId, name }) {
     if (session.endDate && session.endDate < new Date()) return { status: 'expired' };
     const count = await tx.sessionParticipant.count({ where: { sessionId, leftAt: null } });
     if (count >= 100) return { status: 'full' };
+    if (email) {
+      const same = { equals: email, mode: 'insensitive' };
+      const taken = await tx.sessionParticipant.count({ where: { sessionId, leftAt: null, OR: [{ user: { email: same } }, { participant: { email: same } }] } });
+      if (taken) return { status: 'duplicate-email' };
+    }
     const participant = await tx.participant.create({
-      data: { name, email: `guest-${crypto.randomUUID()}@local` },
+      data: { name, email: email || `guest-${crypto.randomUUID()}@local` },
     });
     await tx.sessionParticipant.create({
       data: { sessionId, participantId: participant.id, displayName: name, isHost: false },

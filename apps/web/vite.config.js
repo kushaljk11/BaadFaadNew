@@ -55,6 +55,8 @@ export default defineConfig({
       workbox: {
         // Pre-cache the app shell
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,gif,webp,woff,woff2,ttf,ico}'],
+        // The landing page's 3D scene is only needed there, so app users don't download it.
+        globIgnores: ['**/tableScene-*.js', 'art/story-*'],
         // Runtime caching strategies
         runtimeCaching: [
           {

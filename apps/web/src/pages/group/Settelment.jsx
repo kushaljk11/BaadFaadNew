@@ -10,9 +10,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import api from "../../config/config";
 import toast from "react-hot-toast";
-import { FaBell, FaCheckCircle, FaPrint } from "react-icons/fa";
+import { FaBell, FaPrint } from "react-icons/fa";
 import { ErrorBanner, SkeletonCard, StatusBadge } from "../../components/common/primitives";
 import { Dialog, Face, Notice, PageTitle, Progress } from "../../components/common/kit";
+import { Confetti } from "../../components/common/motion";
 import LoadingButton from "../../components/common/LoadingButton";
 import MoneyInput from "../../components/common/MoneyInput";
 import TransferList from "../../components/split/TransferList";
@@ -239,7 +240,8 @@ export default function Settlement() {
         <Notice tone="warn" role="alert">{split.settlementError}. The person who made this bill needs to fix it before anyone pays.</Notice>
       ) : isFullySettled ? (
         <section className="rounded-3xl bg-leaf p-6 text-center text-white">
-          <FaCheckCircle className="mx-auto text-6xl" aria-hidden="true" />
+          <Confetti />
+          <img src="/art/party.webp" alt="" className="mx-auto w-full max-w-sm animate-pop" />
           <h2 className="mt-3 text-3xl">Everyone has paid</h2>
           <p className="text-base">Nobody owes anything in this group.</p>
         </section>

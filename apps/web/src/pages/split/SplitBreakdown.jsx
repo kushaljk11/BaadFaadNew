@@ -455,6 +455,7 @@ export default function SplitBreakdown() {
         <div className="card">
           <EmptyState
             icon={FaReceipt}
+            art="receipt"
             heading="There is no bill here yet"
             description={isHost ? "Take a photo of it, or type what you bought." : "Your friend has not added it yet."}
             action={isHost && (

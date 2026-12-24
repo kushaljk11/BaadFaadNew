@@ -105,11 +105,12 @@ export const addGuest = async (req, res) => {
   const name = String(req.body?.name ?? '').trim().slice(0, 100);
   if (!name) return res.status(400).json({ message: 'Guest name is required' });
   try {
-    const result = await addGuestToSession({ sessionId, hostId: req.user.id, name });
+    const result = await addGuestToSession({ sessionId, hostId: req.user.id, name, email: req.body?.email });
     if (result.status === 'forbidden') return res.status(403).json({ message: 'Only the host can add guests' });
     if (result.status === 'not-found') return res.status(404).json({ message: 'Session not found' });
     if (result.status === 'expired') return res.status(400).json({ message: 'Session has expired' });
     if (result.status === 'full') return res.status(400).json({ message: 'This session is full' });
+    if (result.status === 'duplicate-email') return res.status(409).json({ message: 'Someone here already uses that email' });
     await resync(result.session);
     const participants = flatten(result.session);
     try {

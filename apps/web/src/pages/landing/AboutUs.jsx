@@ -16,7 +16,7 @@ const teamMembers = [
 ];
 
 const wrap = "mx-auto w-full max-w-6xl";
-const bigLink = "flex min-h-15 items-center justify-center rounded-2xl px-8 text-lg font-bold";
+const bigLink = "press flex min-h-15 items-center justify-center rounded-2xl px-8 text-lg font-bold";
 
 export default function AboutUs() {
   return (
@@ -36,7 +36,7 @@ export default function AboutUs() {
               <img
                 src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1200&q=80"
                 alt="Students collaborating at a table"
-                className="aspect-video w-full rounded-3xl bg-marigold-soft object-cover"
+                className="aspect-video w-full rotate-2 rounded-3xl transition-[rotate] duration-500 ease-spring hover:rotate-0 bg-marigold-soft object-cover"
               />
               <blockquote className="mt-5 text-lg font-medium">
                 “It started as a hackathon project, but we quickly realized we were solving a friction every group of friends in Itahari faces daily.”
@@ -95,7 +95,8 @@ export default function AboutUs() {
         </section>
 
         <section className="bg-leaf-dark px-4 py-16 text-center text-white sm:px-6">
-          <h2 className="text-4xl">Ready to split smarter?</h2>
+          <img src="/art/party.webp" alt="" loading="lazy" className="mx-auto mb-6 w-full max-w-md" />
+          <h2 className="text-4xl sm:text-6xl">Ready to split smarter?</h2>
           <p className="mx-auto mt-3 max-w-2xl text-lg">
             Join thousands of students in Nepal who are saving friendships one dinner bill at a time.
           </p>

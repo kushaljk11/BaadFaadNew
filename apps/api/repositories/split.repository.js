@@ -41,6 +41,8 @@ const moneyNumber = (value) => Number(fromPaisa(value));
 const guestEmail = () => `guest-${randomUUID()}@local`;
 /** Guest accounts and offline friends carry a placeholder address; never show or mail it. */
 export const realEmail = (value) => (value && !/@local$/i.test(value) ? value : '');
+/** Where a person's mail goes: their account's address, else the one the host typed for them. */
+export const mailAddress = (row) => realEmail(row.user ? row.user.email : row.email || row.participant?.email);
 const identityId = (row) => row.userId || row.participantId || row.id;
 
 /**
@@ -129,7 +131,7 @@ export function toSplitDto(split) {
       user: row.user ? { _id: row.user.id, id: row.user.id, name: row.user.name, email: row.user.email } : undefined,
       participant: row.participant ? { _id: row.participant.id, id: row.participant.id, name: row.participant.name, email: row.participant.email } : undefined,
       name: row.displayName || identity?.name || 'Participant',
-      email: realEmail(row.email || identity?.email),
+      email: mailAddress(row),
       shareAmount, // Obligation (expense share)
       paidAmount, // Original merchant contribution
       expenseShare: shareAmount,
@@ -212,7 +214,7 @@ async function resolveIdentities(tx, entries) {
     if (!user && !participant) {
       if (!entry?.name) throw new TypeError(`Participant ${id || '(missing)'} was not found`);
       // A friend known only by name gets a record, so their share survives later edits.
-      participant = await tx.participant.create({ data: { name: entry.name, email: guestEmail() } });
+      participant = await tx.participant.create({ data: { name: entry.name, email: realEmail(entry.email) || guestEmail() } });
     }
     identities.push({ entry, user, participant });
   }
@@ -261,6 +263,8 @@ export async function createSplitRecord({ createdBy, receiptId, splitType, parti
       : [{ _id: createdBy, name: creator.name }, ...(participants || [])];
     const input = breakdown?.length ? breakdown : friends;
     const identities = await resolveIdentities(tx, input);
+    const addresses = identities.map((row) => realEmail(row.user?.email || row.participant?.email).toLowerCase()).filter(Boolean);
+    if (new Set(addresses).size !== addresses.length) throw new TypeError('Two people have the same email');
     const calculations = calculateSplitRows(splitType || 'equal', totalPaisa, identities.map((identity) => identity.entry));
     const allocated = identities.map((identity, index) => ({ ...identity, ...calculations[index] }));
 
@@ -458,7 +462,7 @@ async function reallocateSplit(tx, split, { totalPaisa, splitType, breakdown = [
   const rows = [];
   for (const [sortOrder, row] of allocated.entries()) {
     const existing = previous(row);
-    const values = { displayName: row.displayName || row.user?.name || row.participant?.name || 'Participant', email: row.user?.email || row.participant?.email || null, amountPaisa: row.amountPaisa, percentageBps: row.percentageBps, sortOrder };
+    const values = { displayName: row.displayName || row.user?.name || row.participant?.name || 'Participant', email: row.user?.email || existing?.email || row.participant?.email || null, amountPaisa: row.amountPaisa, percentageBps: row.percentageBps, sortOrder };
     rows.push(existing
       ? await tx.splitParticipant.update({ where: { id: existing.id }, data: values })
       : await tx.splitParticipant.create({ data: { splitId: id, userId: row.user?.id || null, participantId: row.user ? null : row.participant.id, status: 'UNPAID', ...values } }));
@@ -476,6 +480,23 @@ export async function syncSplitMembers(splitId) {
     const update = await reallocateSplit(tx, split, { totalPaisa: split.totalPaisa ?? toPaisa(split.totalAmount) });
     await tx.split.update({ where: { id: splitId }, data: update });
     return true;
+  });
+}
+
+/**
+ * The host sets, changes or (with '') removes the address of someone who has no
+ * account. Allowed after finalizing: that is when reminders go out.
+ */
+export async function setSplitPersonEmail({ id, ownerId, splitParticipantId, email }) {
+  return getPrisma().$transaction(async (tx) => {
+    await lockSplit(tx, id);
+    const split = await tx.split.findFirst({ where: { id, createdBy: ownerId }, include: { relationalParticipants: { include: { user: true, participant: true } } } });
+    const person = split?.relationalParticipants.find((row) => row.id === splitParticipantId);
+    if (!person) return { status: 'not-found' };
+    if (person.userId) return { status: 'has-account' };
+    if (email && split.relationalParticipants.some((row) => row.id !== person.id && mailAddress(row).toLowerCase() === email)) return { status: 'duplicate-email' };
+    await tx.splitParticipant.update({ where: { id: person.id }, data: { email: email || guestEmail() } });
+    return { status: 'saved', split: await loadSplitDto(tx, id) };
   });
 }
 

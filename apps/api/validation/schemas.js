@@ -30,7 +30,10 @@ export const invitationJoinBody = z.object({ inviteToken: z.string().min(40).max
 
 export const sessionCreateBody = z.object({ name: shortText(100), splitId: uuid });
 export const sessionIdParams = z.object({ sessionId: uuid });
-export const guestBody = z.object({ name: shortText(100) });
+const optionalEmail = z.union([email, z.literal('')]);
+export const guestBody = z.object({ name: shortText(100), email: optionalEmail.optional() });
+export const splitPersonParams = z.object({ id: uuid, splitParticipantId: uuid });
+export const splitPersonEmailBody = z.object({ email: optionalEmail });
 export const guestParams = z.object({ sessionId: uuid, participantId: uuid });
 
 const splitEntry = z.object({

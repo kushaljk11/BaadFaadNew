@@ -516,3 +516,55 @@ test('finishing a bill asks first', async ({ page }) => {
   await page.getByRole('button', { name: 'Yes, finish it' }).click();
   await expect.poll(() => writes).toBe(1);
 });
+
+test('friends are added with an email, and a wrong one is caught', async ({ page }) => {
+  await signIn(page);
+  let sent;
+  await page.route('**/api/splits', async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill(json({ message: 'stop here' }, 500));
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/split/create');
+  await page.getByLabel('What is it for?').fill('Dinner');
+  await page.getByText('More choices').click();
+  await page.getByLabel("Friend's name").fill('Asha');
+  await page.getByLabel(/^Email/).fill('asha@');
+  await page.getByRole('button', { name: 'Add friend' }).click();
+  await expect(page.getByRole('alert')).toContainText('does not look right');
+  await page.getByLabel(/^Email/).fill('Asha@Example.com');
+  await page.getByRole('button', { name: 'Add friend' }).click();
+  await expect(page.getByText('asha@example.com')).toBeVisible();
+  // Enter moves from the name to the email, then adds; the email can stay empty.
+  await page.getByLabel("Friend's name").fill('Buwa');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('No email', { exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  await assertNoSeriousAccessibilityViolations(page);
+  await page.getByRole('button', { name: 'Next: invite friends' }).click();
+  await expect.poll(() => sent?.participants).toEqual([{ name: 'Asha', email: 'asha@example.com' }, { name: 'Buwa', email: '' }]);
+});
+
+test('the host can type a missing email and then send the reminder', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/groups/g-m', (route) => route.fulfill(json({ data: { id: 'g-m', name: 'Trip', splitId: 'split-m', createdBy: 'host-1' } })));
+  await page.route('**/api/splits/split-m', (route) => route.fulfill(json({ split: { _id: 'split-m', createdBy: 'host-1', totalAmount: 1000, breakdown: [
+    { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', email: 'host@example.test', netBalance: 500, amount: 500 },
+    { _id: 'row-2', participant: { _id: 'p-2', name: 'Buwa', email: 'guest-1@local' }, name: 'Buwa', email: '', netBalance: -500, reimbursementRemaining: 500, amount: 500 },
+  ] } })));
+  let saved;
+  let reminded;
+  await page.route('**/api/splits/split-m/people/row-2/email', async (route) => { saved = route.request().postDataJSON(); await route.fulfill(json({})); });
+  await page.route('**/api/nudge/send', async (route) => { reminded = route.request().postDataJSON(); await route.fulfill(json({ delivered: true }, 201)); });
+  await page.goto('/group/g-m/nudge');
+  await page.getByLabel('Email of Buwa').fill('buwa@example.com');
+  await assertNoSeriousAccessibilityViolations(page);
+  await page.getByRole('button', { name: 'Save email' }).click();
+  await expect(page.getByText('buwa@example.com')).toBeVisible();
+  expect(saved).toEqual({ email: 'buwa@example.com' });
+  await expect(page.getByRole('button', { name: 'Change the email of Buwa' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send reminder to Buwa' }).click();
+  await expect(page.getByText('Reminder sent', { exact: true })).toBeVisible();
+  expect(reminded.splitParticipantId).toBe('row-2');
+});

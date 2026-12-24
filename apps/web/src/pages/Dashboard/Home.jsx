@@ -7,13 +7,14 @@
  * @module pages/Dashboard/Home
  */
 import { useState, useEffect } from "react";
-import { FaReceipt, FaQrcode, FaArrowUp, FaArrowDown, FaCheck, FaChevronRight } from "react-icons/fa";
+import { FaReceipt, FaArrowUp, FaArrowDown, FaCheck, FaChevronRight } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import api from "../../config/config";
 import { formatNPR } from "../../utills/formatNPR";
 import { myBalance, listNames } from "../../utills/balance";
 import { EmptyState, ErrorBanner, SplitCardSkeleton, BalanceCardSkeleton } from "../../components/common/primitives";
+import { CountUp } from "../../components/common/motion";
 import { Faces } from "../../components/common/kit";
 import { useAuth } from "../../context/authState";
 import { buildPath } from "../../utills/helper";
@@ -32,7 +33,7 @@ function Balance({ kind, amount, people }) {
         </span>
         {pay ? "You need to pay" : "You will get"}
       </p>
-      <p className="mt-2 font-display text-4xl font-bold wrap-break-word">{formatNPR(amount)}</p>
+      <p className="mt-2 font-display text-4xl font-bold wrap-break-word"><CountUp value={amount} /></p>
       <p className={`text-base ${active ? "text-white" : "text-muted"}`}>
         {active ? `${pay ? "to" : "from"} ${listNames(people)}` : pay ? "You owe nobody" : "Nobody owes you"}
       </p>
@@ -93,7 +94,10 @@ export default function Home() {
 
   return (
     <DashboardShell>
-      <h1 className="text-3xl">Namaste, {firstName}</h1>
+      <div className="flex items-end justify-between gap-3 overflow-hidden">
+        <h1 className="pb-3 text-3xl sm:text-4xl">Namaste, {firstName}</h1>
+        <img src="/art/friends.webp" alt="" className="-mb-5 w-40 animate-peek sm:-mb-7 sm:w-64" />
+      </div>
 
       {failed && (
         <ErrorBanner
@@ -119,15 +123,13 @@ export default function Home() {
         <h2 id="actions" className="mb-3 text-2xl">What do you want to do?</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {[
-            { to: "/split/create", icon: FaReceipt, title: "Split a bill", hint: "Share the cost with friends", style: "bg-marigold" },
-            { to: "/join-session", icon: FaQrcode, title: "Join a friend", hint: "Scan their QR code or use a link", style: "bg-white border border-line" },
-          ].map(({ to, icon: Icon, title, hint, style }) => (
-            <Link key={to} to={to} className={`flex min-h-24 items-center gap-4 rounded-3xl p-4 ${style}`}>
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-ink text-2xl text-white">
-                <Icon aria-hidden="true" />
-              </span>
+            { to: "/split/create", art: "receipt", title: "Split a bill", hint: "Share the cost with friends", style: "bg-marigold" },
+            { to: "/join-session", art: "phone", title: "Join a friend", hint: "Scan their QR code or use a link", style: "bg-[#c9dcff]" },
+          ].map(({ to, art, title, hint, style }) => (
+            <Link key={to} to={to} className={`press group flex min-h-32 items-center gap-4 overflow-hidden rounded-3xl p-4 ${style}`}>
+              <img src={`/art/${art}.webp`} alt="" className="-my-2 h-28 w-24 shrink-0 object-contain transition-[scale,rotate] duration-500 ease-spring group-hover:scale-110 group-hover:-rotate-6" />
               <span className="min-w-0 flex-1">
-                <span className="block font-display text-xl font-bold">{title}</span>
+                <span className="block font-display text-2xl font-bold">{title}</span>
                 <span className="block text-sm">{hint}</span>
               </span>
               <FaChevronRight aria-hidden="true" />
@@ -145,6 +147,7 @@ export default function Home() {
             <div className="card">
               <EmptyState
                 icon={FaReceipt}
+                art="steamer"
                 heading="No bills yet"
                 description="Had momo with friends? Tap “Split a bill” and we will do the maths."
               />

@@ -69,7 +69,7 @@ export default function LoadingButton({
       type={type}
       disabled={isDisabled}
       onClick={handleClick}
-      className={`inline-flex items-center justify-center gap-2.5 text-center font-bold leading-tight transition-colors select-none ${
+      className={`inline-flex items-center justify-center gap-2.5 text-center press font-bold leading-tight select-none ${
         VARIANTS[variant] || VARIANTS.primary
       } ${SIZES[size] || SIZES.md} ${fullWidth ? 'w-full' : ''} ${
         isDisabled ? 'cursor-not-allowed opacity-60' : ''

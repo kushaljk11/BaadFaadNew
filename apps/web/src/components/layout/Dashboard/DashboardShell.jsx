@@ -23,7 +23,7 @@ export default function DashboardShell({ children, backTo, onBack, hideBottomNav
       {menuOpen && <MoreSheet onClose={() => setMenuOpen(false)} />}
 
       <main className={`pt-16 md:pl-64 ${hideBottomNav ? "pb-8" : "pb-28 md:pb-12"}`}>
-        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6 sm:py-8">{children}</div>
+        <div className="settle mx-auto w-full max-w-3xl space-y-6 px-4 py-5 sm:px-6 sm:py-8">{children}</div>
       </main>
 
       {!hideBottomNav && <BottomNav onOpenMore={() => setMenuOpen(true)} menuOpen={menuOpen} />}

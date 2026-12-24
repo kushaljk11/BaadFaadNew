@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
-import { FaCheckCircle, FaChevronDown, FaClock, FaTrophy } from "react-icons/fa";
+import { FaChevronDown, FaClock, FaTrophy } from "react-icons/fa";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
 import api from "../../config/config";
@@ -16,6 +16,7 @@ import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
 import { SkeletonCard, StatusBadge } from "../../components/common/primitives";
 import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
+import { Confetti, CountUp } from "../../components/common/motion";
 import LoadingButton from "../../components/common/LoadingButton";
 import TransferList from "../../components/split/TransferList";
 import { listNames } from "../../utills/balance";
@@ -279,9 +280,9 @@ export default function SplitCalculated() {
               {myDue > 0 ? `You pay ${owedTo || "your friends"}` : stillToGet > 0 ? "You will get back" : "You are all done"}
             </h1>
             {myDue > 0 || stillToGet > 0 ? (
-              <p className="mt-1 font-display text-5xl font-bold wrap-break-word">{formatNPR(myDue > 0 ? myDue : stillToGet)}</p>
+              <p className="mt-1 font-display text-5xl font-bold wrap-break-word"><CountUp value={myDue > 0 ? myDue : stillToGet} /></p>
             ) : (
-              <FaCheckCircle className="mx-auto my-3 text-6xl" aria-hidden="true" />
+              <><Confetti /><img src="/art/party.webp" alt="" className="mx-auto mt-3 w-full max-w-sm animate-pop" /></>
             )}
             {myEntry && (
               <p className="mt-2 text-base">

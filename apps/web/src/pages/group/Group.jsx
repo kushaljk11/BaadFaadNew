@@ -69,6 +69,7 @@ export default function Group() {
           <div className="card">
             <EmptyState
               icon={FaUserFriends}
+              art="friends"
               heading="No groups yet"
               description="Make a group once, and find its bill and payments here any time."
             />

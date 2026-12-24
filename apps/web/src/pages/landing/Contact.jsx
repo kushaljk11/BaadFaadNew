@@ -51,7 +51,8 @@ export default function Contact() {
           <p className="mt-6 max-w-md text-lg text-muted">
             Have a burning question or just want to say hi? We&apos;re all ears and ready to help you level up.
           </p>
-          <a href="mailto:contact@baadfaad.com" className="mt-8 flex max-w-md items-center gap-4 rounded-3xl bg-leaf p-5 text-white hover:bg-leaf-dark">
+          <img src="/art/friends.webp" alt="" className="mt-6 -mb-5 w-72 animate-peek" />
+          <a href="mailto:contact@baadfaad.com" className="press relative flex max-w-md items-center gap-4 rounded-3xl bg-leaf p-5 text-white hover:bg-leaf-dark">
             <FaEnvelope className="shrink-0 text-3xl" aria-hidden="true" />
             <span className="min-w-0">
               <span className="block text-sm">Email support</span>

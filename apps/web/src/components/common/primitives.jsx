@@ -20,6 +20,7 @@ import {
  * EmptyState — shown when a list or container has no data.
  */
 export function EmptyState({
+  art,
   heading = 'Nothing here yet',
   description,
   action,
@@ -27,9 +28,13 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-4 px-2 py-8 text-center">
-      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-mint-soft text-leaf">
-        <Icon className="text-3xl" aria-hidden="true" />
-      </span>
+      {art ? (
+        <img src={`/art/${art}.webp`} alt="" className="h-36 w-auto max-w-full animate-pop object-contain" />
+      ) : (
+        <span className="flex h-20 w-20 items-center justify-center rounded-full bg-mint-soft text-leaf">
+          <Icon className="text-3xl" aria-hidden="true" />
+        </span>
+      )}
       <div className="max-w-sm">
         <p className="font-display text-xl font-bold text-ink">{heading}</p>
         {description && <p className="mt-1 text-base text-muted">{description}</p>}

@@ -116,7 +116,7 @@ export function Choice({ icon: Icon, title, hint, selected, className = "", chil
     <button
       type="button"
       aria-pressed={selected}
-      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors disabled:opacity-60 ${
+      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 press p-3 text-left disabled:opacity-60 ${
         selected ? "border-leaf bg-mint-soft" : "border-line bg-white hover:border-leaf/50"
       } ${className}`}
       {...rest}
@@ -135,7 +135,7 @@ export function Choice({ icon: Icon, title, hint, selected, className = "", chil
         aria-hidden="true"
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${selected ? "bg-leaf text-white" : "border-2 border-line"}`}
       >
-        {selected && <FaCheck />}
+        {selected && <FaCheck className="animate-pop" />}
       </span>
     </button>
   );
@@ -178,7 +178,7 @@ export function Dialog({ title, onClose, children }) {
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
-      className="mx-auto mb-0 mt-auto w-full max-w-lg rounded-t-3xl bg-white p-0 text-ink backdrop:bg-ink/60 sm:m-auto sm:rounded-3xl"
+      className="mx-auto mb-0 mt-auto w-full max-w-lg rounded-t-3xl animate-peek bg-white p-0 text-ink backdrop:bg-ink/60 sm:m-auto sm:rounded-3xl"
     >
       <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-3">

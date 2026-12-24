@@ -130,12 +130,13 @@ const Login = () => {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-page px-4 py-8">
-      <Link to="/" className="mb-6 flex min-h-12 items-center gap-3" aria-label="BaadFaad home">
+      <Link to="/" className="mb-2 flex min-h-12 items-center gap-3" aria-label="BaadFaad home">
         <img src={logo} alt="" className="h-14 w-14 object-contain" />
         <span className="font-display text-3xl font-bold">BaadFaad</span>
       </Link>
 
-      <div className="card w-full max-w-md">
+      <img src="/art/friends.webp" alt="" className="-mb-4 w-72 animate-peek" />
+      <div className="card relative w-full max-w-md">
         <h1 className="text-center text-3xl">Welcome</h1>
         <p className="mt-1 mb-5 text-center text-base text-muted">Google keeps your bills safe if you change phones.</p>
 

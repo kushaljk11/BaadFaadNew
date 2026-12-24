@@ -1,9 +1,26 @@
 import { getPrisma } from '../config/prisma.js';
 import { fromPaisa } from '../utils/money.js';
-import { loadSplitDto, realEmail } from './split.repository.js';
+import { loadSplitDto, mailAddress, realEmail } from './split.repository.js';
 import { webBaseUrl } from '../utils/publicUrl.js';
 
 const moneyNumber = (paisa) => Number(fromPaisa(paisa));
+const DAY = 24 * 60 * 60 * 1000;
+/** Addresses a host typed belong to people who never signed up, so mail to them is limited. */
+const TYPED_PER_ADDRESS = 5;
+const TYPED_PER_SENDER = 100;
+
+/** Why a typed address may not be mailed now, or null when it may. */
+async function typedAddressBlock(tx, { sender, senderId, address }) {
+  if (!realEmail(sender?.email)) return 'sender-unverified';
+  const since = { gte: new Date(Date.now() - DAY) };
+  const status = { not: 'failed' };
+  const [toAddress, fromSender] = await Promise.all([
+    tx.nudge.count({ where: { recipientEmail: address, status, createdAt: since } }),
+    tx.nudge.count({ where: { senderId, status, createdAt: since } }),
+  ]);
+  return toAddress >= TYPED_PER_ADDRESS || fromSender >= TYPED_PER_SENDER ? 'daily-limit' : null;
+}
+
 const toDto = (row) =>
   row && {
     ...row,
@@ -13,7 +30,7 @@ const toDto = (row) =>
   };
 
 async function splitContext(tx, splitParticipantId, senderId) {
-  const target = await tx.splitParticipant.findUnique({ where: { id: splitParticipantId }, include: { user: true } });
+  const target = await tx.splitParticipant.findUnique({ where: { id: splitParticipantId }, include: { user: true, participant: true } });
   if (!target) return { status: 'not-found' };
 
   const split = await loadSplitDto(tx, target.splitId);
@@ -25,7 +42,7 @@ async function splitContext(tx, splitParticipantId, senderId) {
   if (duePaisa <= 0n) return { status: 'settled' };
 
   const group = await tx.group.findFirst({ where: { splitId: target.splitId, isActive: true }, select: { name: true, id: true } });
-  const sender = await tx.user.findUnique({ where: { id: senderId }, select: { name: true } });
+  const sender = await tx.user.findUnique({ where: { id: senderId }, select: { name: true, email: true } });
   return { status: 'ok', target, split, sender, group, duePaisa };
 }
 
@@ -41,13 +58,17 @@ export async function reserveNudge({ senderId, splitParticipantId, currency = 'N
       createdAt: { gte: new Date(Date.now() - cooldownMinutes * 60000) },
     } });
     if (recent) return { status: 'throttled', retryAfterSeconds: Math.max(1, Math.ceil((recent.createdAt.getTime() + cooldownMinutes * 60000 - Date.now()) / 1000)) };
+    const address = mailAddress(context.target);
+    const typed = !context.target.user;
+    const blocked = typed && address ? await typedAddressBlock(tx, { sender: context.sender, senderId, address }) : null;
+    if (blocked) return { status: blocked };
     const nudge = await tx.nudge.create({ data: {
       senderId, splitParticipantId, recipientName: context.target.displayName,
-      // Only people with a verified account are mailed, never an address someone typed.
-      recipientEmail: realEmail(context.target.user?.email), senderName: context.sender?.name || 'Group Host',
+      recipientEmail: address, senderName: context.sender?.name || 'Group Host',
       groupName: context.group?.name || context.split.name || 'Split', amount: moneyNumber(context.duePaisa), amountPaisa: context.duePaisa,
       currency: String(currency || 'NPR').slice(0, 3), dueDate: String(dueDate || 'soon').slice(0, 100),
-      payLink: `${webBaseUrl()}${context.group ? `/group/${context.group.id}/settlement` : `/split/calculated?splitId=${context.split.id}`}`, status: 'pending',
+      // The page needs an account in this split, so a link would only turn others away.
+      payLink: typed ? '' : `${webBaseUrl()}${context.group ? `/group/${context.group.id}/settlement` : `/split/calculated?splitId=${context.split.id}`}`, status: 'pending',
     } });
     return { status: 'reserved', nudge: toDto(nudge) };
   });
@@ -65,7 +86,7 @@ export async function getOwnedNudge(id, senderId) {
 export async function listOwnedNudges(senderId, options = {}) {
   const page = options.page || 1;
   const limit = options.limit || 20;
-  const where = { senderId };
+  const where = { senderId, status: { not: 'summary' } };
   const prisma = getPrisma();
   const [rows, total] = await prisma.$transaction([
     prisma.nudge.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * limit, take: limit }),
@@ -75,18 +96,33 @@ export async function listOwnedNudges(senderId, options = {}) {
   return options.withMeta ? { items, total, page, limit } : items;
 }
 
+/**
+ * The summary to mail to everyone in a split. Mail to typed addresses is written
+ * down (status "summary") so it counts towards their daily limit.
+ */
 export async function getOwnedSplitSummary(splitId, senderId) {
-  const dto = await loadSplitDto(getPrisma(), splitId);
-  if (!dto || dto.createdBy !== senderId) return null;
-  return {
-    groupName: dto.name || 'Split',
-    totalAmount: dto.totalAmount,
-    breakdown: dto.breakdown.map((row) => ({
-      name: row.name,
-      email: realEmail(row.user?.email),
-      share: row.shareAmount,
-      amountPaid: row.paidAmount,
-      balanceDue: row.reimbursementRemaining,
-    })),
-  };
+  return getPrisma().$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`summary:${senderId}`})) IS NULL AS "lockAcquired"`;
+    const dto = await loadSplitDto(tx, splitId);
+    if (!dto || dto.createdBy !== senderId) return null;
+    const sender = await tx.user.findUnique({ where: { id: senderId }, select: { name: true, email: true } });
+    const groupName = dto.name || 'Split';
+    const breakdown = [];
+    let blocked = null;
+    for (const row of dto.breakdown) {
+      let { email } = row;
+      if (email && !row.user) {
+        const reason = await typedAddressBlock(tx, { sender, senderId, address: email });
+        if (reason) { blocked = reason; email = ''; }
+        else {
+          await tx.nudge.create({ data: {
+            senderId, splitParticipantId: row.id, recipientName: row.name, recipientEmail: email, senderName: sender.name,
+            groupName, amount: row.reimbursementRemaining, payLink: '', status: 'summary',
+          } });
+        }
+      }
+      breakdown.push({ name: row.name, email, share: row.shareAmount, amountPaid: row.paidAmount, balanceDue: row.reimbursementRemaining });
+    }
+    return { groupName, senderName: sender?.name || '', totalAmount: dto.totalAmount, breakdown, blocked };
+  });
 }

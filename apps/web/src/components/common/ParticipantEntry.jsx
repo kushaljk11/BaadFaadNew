@@ -1,58 +1,57 @@
 /**
- * @fileoverview Fast Participant Entry Component
- * @description Frictionless participant adding UI:
- *              - Fast typing + [Add] button or Enter key
- *              - Clears the field and keeps input focus for the next name
- *              - Prevents duplicate participant names with visual feedback
- *              - Renders clean participant chips below
- *
+ * @fileoverview Add friends by name, with an optional email address that their
+ *               share and reminders are sent to.
  * @module components/common/ParticipantEntry
  */
 
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import { generateUniqueId } from '../../utills/helper';
+import { isEmail } from '../../utills/email';
 import { Face } from './kit';
 
 /**
  * @param {object} props
- * @param {Array<{ id: string, name: string }>} props.participants
- * @param {(participants: Array<{ id: string, name: string }>) => void} props.onChange
- * @param {string} [props.placeholder='Type friend’s name and press Enter...']
+ * @param {Array<{ id: string, name: string, email: string }>} props.participants
+ * @param {(participants: Array<{ id: string, name: string, email: string }>) => void} props.onChange
  * @param {boolean} [props.disabled=false]
  */
 export default function ParticipantEntry({
   participants = [],
   onChange,
-  placeholder = 'Type friend’s name and press Enter...',
   disabled = false,
 }) {
   const [nameInput, setNameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [warning, setWarning] = useState('');
   const inputRef = useRef(null);
+  const emailRef = useRef(null);
 
   const handleAdd = () => {
     const trimmed = nameInput.trim();
     if (!trimmed) return;
 
-    // Check for duplicate names
-    const isDuplicate = participants.some(
-      (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase()
-    );
-
-    if (isDuplicate) {
+    const email = emailInput.trim().toLowerCase();
+    if (participants.some((p) => p.name.trim().toLowerCase() === trimmed.toLowerCase())) {
       setWarning(`"${trimmed}" is already added.`);
-      setTimeout(() => setWarning(''), 3000);
+      return;
+    }
+    if (email && !isEmail(email)) {
+      setWarning('This email does not look right. Check it, or leave it empty.');
+      emailRef.current?.focus();
+      return;
+    }
+    if (email && participants.some((p) => p.email === email)) {
+      setWarning('Another friend already has this email.');
+      emailRef.current?.focus();
       return;
     }
 
-    const newParticipant = {
-      id: generateUniqueId(),
-      name: trimmed,
-    };
+    const newParticipant = { id: generateUniqueId(), name: trimmed, email };
 
     onChange([...participants, newParticipant]);
     setNameInput('');
+    setEmailInput('');
     setWarning('');
 
     // Keep input focused for rapid multi-entry
@@ -61,11 +60,12 @@ export default function ParticipantEntry({
     }
   };
 
+  // Enter goes from the name to the email, and from the email to Add.
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAdd();
-    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (e.target === inputRef.current) emailRef.current?.focus();
+    else handleAdd();
   };
 
   const handleRemove = (idToRemove) => {
@@ -77,39 +77,61 @@ export default function ParticipantEntry({
 
   return (
     <div className="w-full">
-      <div className="flex gap-2">
-        <input
-          ref={inputRef}
-          type="text"
-          aria-label="Friend's name"
-          disabled={disabled}
-          value={nameInput}
-          onChange={(e) => {
-            setNameInput(e.target.value);
-            if (warning) setWarning('');
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          className="field min-w-0 flex-1 disabled:opacity-50"
-        />
-        <button
-          type="button"
-          disabled={disabled || !nameInput.trim()}
-          onClick={handleAdd}
-          className="min-h-13 shrink-0 rounded-[0.875rem] bg-ink px-6 text-base font-bold text-white disabled:opacity-50"
-        >
-          Add
-        </button>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-base font-bold">
+          Friend&apos;s name
+          <input
+            ref={inputRef}
+            type="text"
+            maxLength={100}
+            autoComplete="off"
+            enterKeyHint="next"
+            disabled={disabled}
+            value={nameInput}
+            onChange={(e) => { setNameInput(e.target.value); setWarning(''); }}
+            onKeyDown={handleKeyDown}
+            className="field mt-1 disabled:opacity-50"
+          />
+        </label>
+        <label className="block text-base font-bold">
+          Email <span className="font-medium text-muted">(if you know it)</span>
+          <input
+            ref={emailRef}
+            type="email"
+            inputMode="email"
+            maxLength={320}
+            autoComplete="off"
+            autoCapitalize="none"
+            enterKeyHint="done"
+            disabled={disabled}
+            value={emailInput}
+            onChange={(e) => { setEmailInput(e.target.value); setWarning(''); }}
+            onKeyDown={handleKeyDown}
+            className="field mt-1 disabled:opacity-50"
+          />
+        </label>
       </div>
+      <p className="mt-2 text-base text-muted">We send their share and reminders to this email.</p>
+      <button
+        type="button"
+        disabled={disabled || !nameInput.trim()}
+        onClick={handleAdd}
+        className="press mt-3 min-h-13 w-full rounded-[0.875rem] bg-ink px-6 text-base font-bold text-white disabled:opacity-50"
+      >
+        Add friend
+      </button>
 
       {warning && <p className="mt-2 text-sm font-bold text-chilli" role="alert">{warning}</p>}
 
       {participants.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2">
+        <ul className="mt-4 space-y-2">
           {participants.map((p) => (
-            <li key={p.id} className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pl-1.5">
+            <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-line bg-white py-1 pl-2">
               <Face name={p.name} size="sm" />
-              <span className="text-base font-medium">{p.name}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block text-base font-bold leading-snug">{p.name}</span>
+                <span className="block text-sm text-muted">{p.email || 'No email'}</span>
+              </span>
               <button
                 type="button"
                 onClick={() => handleRemove(p.id)}

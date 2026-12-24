@@ -1,73 +1,58 @@
 /**
  * @file templates/nudge.templates.js
- * @description Branded HTML email template for payment nudge reminders.
- * Returns { subject, text, html }.
+ * @description Payment reminder email. Returns { subject, text, html }.
+ *
+ * Written like a note from one friend to another, on purpose: a payment button,
+ * a large amount and no named sender look like phishing to spam filters.
  */
 import { escapeHtml } from '../utils/escapeHtml.js';
 
-/** BaadFaad brand colour palette for email templates. */
-const BRAND_COLORS = {
-	primary: "#34d399",
-	primaryDark: "#059669",
-	pageBg: "#f4f4f5",
-	cardBg: "#ffffff",
-	border: "#e4e4e7",
-	textDark: "#18181b",
-	textMuted: "#71717a",
-};
+const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 
 /**
- * Build a branded nudge-reminder email.
  * @param {Object} opts
  * @param {string} opts.recipientName
+ * @param {string} opts.senderName - who pressed "nudge"
  * @param {string} opts.groupName
- * @param {string} opts.amount
+ * @param {string|number} opts.amount
  * @param {string} opts.currency
  * @param {string} opts.dueDate
  * @param {string} opts.payLink
  * @returns {{ subject: string, text: string, html: string }}
  */
 const createNudgeTemplate = ({
-	recipientName = "Friend",
-	groupName = "your group",
-	amount = "0",
-	currency = "NPR",
-	dueDate = "soon",
-	payLink = "#",
+  recipientName, senderName, groupName, amount = 0, currency = 'NPR', dueDate, payLink,
 }) => {
-	const subject = `Friendly reminder: ${currency} ${amount} pending in ${groupName}`;
+  const name = oneLine(recipientName) || 'there';
+  const sender = oneLine(senderName) || 'Your group host';
+  const group = oneLine(groupName) || 'your group';
+  const money = `${oneLine(currency)} ${oneLine(amount)}`;
+  // "soon" is only the default for when nobody picked a date.
+  const due = oneLine(dueDate);
+  const dueText = due && due.toLowerCase() !== 'soon' ? ` It is due ${due}.` : '';
 
-	const text = `Hi ${recipientName},\n\nThis is a gentle reminder about your pending share in ${groupName}.\nPending amount: ${currency} ${amount}\nDue date: ${dueDate}\nPay here: ${payLink}\n\n- BaadFaad`;
+  const subject = `${sender} sent you a reminder about ${group}`;
+  const intro = `${sender} asked us to remind you about ${group}. Your remaining share is ${money}.${dueText}`;
+  const link = payLink ? `You can see how the bill was split here:\n${payLink}\n\n` : '';
+  const why = `You got this email because ${sender} added you to a shared bill on BaadFaad. If you have already paid, please let ${sender} know.`;
 
-	const html = `
-	<div style="background:${BRAND_COLORS.pageBg};padding:24px;font-family:Arial,sans-serif;color:${BRAND_COLORS.textDark};">
-		<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:${BRAND_COLORS.cardBg};border:1px solid ${BRAND_COLORS.border};border-radius:14px;overflow:hidden;">
-			<tr>
-				<td style="background:${BRAND_COLORS.primary};padding:18px 24px;font-size:22px;font-weight:700;color:${BRAND_COLORS.textDark};">
-					BaadFaad • Payment Nudge
-				</td>
-			</tr>
-			<tr>
-				<td style="padding:24px;line-height:1.6;">
-					<p style="margin:0 0 12px;font-size:16px;">Hi ${escapeHtml(recipientName)},</p>
-					<p style="margin:0 0 12px;color:${BRAND_COLORS.textMuted};">
-						This is a gentle reminder about your pending share in <strong>${escapeHtml(groupName)}</strong>.
-					</p>
-					<div style="margin:16px 0;padding:16px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;">
-						<p style="margin:0;font-size:14px;color:${BRAND_COLORS.textMuted};">Pending Amount</p>
-						<p style="margin:4px 0 0;font-size:28px;font-weight:700;color:${BRAND_COLORS.primaryDark};">${escapeHtml(currency)} ${escapeHtml(amount)}</p>
-						<p style="margin:8px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Due: ${escapeHtml(dueDate)}</p>
-					</div>
-					<a href="${escapeHtml(payLink)}" style="display:inline-block;margin-top:8px;background:${BRAND_COLORS.primaryDark};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:700;">
-						Settle Now
-					</a>
-					<p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Keep friendships smooth. Split smart with BaadFaad.</p>
-				</td>
-			</tr>
-		</table>
-	</div>`;
+  const text = `Hi ${name},\n\n${intro}\n\n${link}Thanks,\nBaadFaad\n\n${why}`;
 
-	return { subject, text, html };
+  // The link shows its real address, so what people read is where they go.
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:24px;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#18181b;">
+  <div style="max-width:560px;">
+    <p>Hi ${escapeHtml(name)},</p>
+    <p>${escapeHtml(intro)}</p>
+    ${payLink ? `<p>You can see how the bill was split here:<br><a href="${escapeHtml(payLink)}" style="color:#047857;">${escapeHtml(payLink)}</a></p>` : ''}
+    <p>Thanks,<br>BaadFaad</p>
+    <p style="font-size:13px;color:#52525b;">${escapeHtml(why)}</p>
+  </div>
+</body>
+</html>`;
+
+  return { subject, text, html };
 };
 
 export default createNudgeTemplate;

@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import LoadingButton from "../../components/common/LoadingButton";
 import { Notice, PageTitle } from "../../components/common/kit";
-import { FaQrcode, FaStop, FaImage } from "react-icons/fa";
+import { FaStop, FaImage } from "react-icons/fa";
 import jsQR from "jsqr";
 import toast from "react-hot-toast";
 import { queryParam } from "../../utills/helper";
@@ -253,9 +253,9 @@ export default function JoinSession() {
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="flex w-full flex-col items-center gap-3 rounded-2xl bg-leaf px-4 py-9 text-white hover:bg-leaf-dark"
+            className="press flex w-full flex-col items-center gap-3 rounded-2xl bg-leaf px-4 py-9 text-white hover:bg-leaf-dark"
           >
-            <FaQrcode className="text-6xl" aria-hidden="true" />
+            <img src="/art/phone.webp" alt="" className="h-40 w-auto animate-pop" />
             <span className="font-display text-2xl font-bold">Scan QR code</span>
             <span className="text-base">Opens your camera</span>
           </button>

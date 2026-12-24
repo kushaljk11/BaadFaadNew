@@ -10,6 +10,7 @@ export default function NotFound() {
   return (
     <ResultPage
       tone="warn"
+      art="lost"
       title="We can't find this page"
       actions={
         <Link to={isLoggedIn ? "/dashboard" : "/"} className="flex min-h-15 items-center justify-center rounded-2xl bg-leaf px-6 text-lg font-bold text-white hover:bg-leaf-dark">

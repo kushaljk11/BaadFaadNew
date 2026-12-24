@@ -111,6 +111,7 @@ export default function PaymentSuccess() {
     <ResultPage
       tone="good"
       title="Payment done"
+      art="party"
       actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>}
       details={
         <dl className="transaction-details mt-6 space-y-3 border-t border-dashed border-line pt-5 text-left text-base">

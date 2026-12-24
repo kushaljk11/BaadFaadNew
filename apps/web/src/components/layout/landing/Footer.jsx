@@ -9,7 +9,7 @@ const row = "flex min-h-12 items-center text-base text-mint-soft underline-offse
 
 export default function Footer() {
   return (
-    <footer className="bg-ink px-4 py-12 text-white sm:px-6">
+    <footer className="bg-ink px-4 pt-12 text-white sm:px-6">
       <div className="mx-auto w-full max-w-6xl">
         <div className="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr]">
           <div>
@@ -36,7 +36,11 @@ export default function Footer() {
             <Link to="/contact" className={row}>Help and support</Link>
           </nav>
         </div>
-        <div className="mt-10 flex flex-col gap-2 border-t border-white/20 pt-6 text-sm text-mint-soft sm:flex-row sm:justify-between">
+        <div aria-hidden="true" className="mt-12 text-center">
+          <img src="/art/friends.webp" alt="" loading="lazy" className="mx-auto w-[min(26rem,80%)]" />
+          <p className="-mt-3 font-display text-[clamp(3.75rem,19.5vw,15.5rem)] font-extrabold leading-[0.85] text-mint">BaadFaad</p>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-white/20 py-6 text-sm text-mint-soft sm:flex-row sm:justify-between">
           <p>© 2026 BaadFaad Inc. All rights reserved.</p>
           <p>Split bills, not friendships.</p>
         </div>

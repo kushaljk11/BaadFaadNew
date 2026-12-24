@@ -1,59 +1,23 @@
 /**
- * @fileoverview Landing page. Opens with a working split (TableDemo) instead of
- *               a picture of the app, then: the problem, features, how it works,
+ * @fileoverview Landing page. Opens with the 3D story
+ *               (Story), then features, a bill you can split yourself,
  *               testimonials, WhatsApp sharing, install and payment partners.
  *               Handles `beforeinstallprompt` for installing the PWA.
  * @module pages/landing/Landing
  */
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import Footer from "../../components/layout/landing/Footer";
 import Topbar from "../../components/layout/landing/Topbar";
+import FeatureTiles from "../../components/layout/landing/FeatureTiles";
+import Story from "../../components/layout/landing/Story";
 import TableDemo from "../../components/layout/landing/TableDemo";
+import { useInView } from "../../utills/motion";
 import LoadingButton from "../../components/common/LoadingButton";
-import { Face, Faces } from "../../components/common/kit";
-import {
-  FaCalculator,
-  FaClock,
-  FaDownload,
-  FaExchangeAlt,
-  FaHistory,
-  FaMobileAlt,
-  FaPlus,
-  FaQrcode,
-  FaShieldAlt,
-  FaStar,
-  FaTrophy,
-  FaUsers,
-  FaWallet,
-  FaWhatsapp,
-} from "react-icons/fa";
+import { Face } from "../../components/common/kit";
+import { FaDownload, FaStar, FaWhatsapp } from "react-icons/fa";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
-
-const pains = [
-  { icon: FaCalculator, title: "Manual math confusion", desc: "Calculating VAT and Service Charge while everyone stares at you. Stop the mental gymnastics." },
-  { icon: FaWallet, title: "One friend always overpays", desc: "The person who paid shouldn't be the one chasing everyone for weeks. Balance the scales automatically." },
-  { icon: FaExchangeAlt, title: "Rs 7 change drama", desc: "“Ma sanga 7 rupaiya chaina, 10 pathaidinxu hai?” No more hunting for small change." },
-];
-
-const features = [
-  { icon: FaQrcode, title: "Silent Split Mode", desc: "Scan a single QR and everyone joins the room instantly. No typing numbers or search drama." },
-  { icon: FaCalculator, title: "Smart Guilt Calculator", desc: "Detects if you're overpaying > 20 % and warns you. Tracks repeat payers so no one gets exploited." },
-  { icon: FaPlus, title: "Round-Off Logic", desc: "Automatically rounds to the nearest Rs 10 so nobody has to deal with small-change drama." },
-  { icon: FaClock, title: "Table Timer", desc: "Tracks how long your group has been splitting. Gamified messages keep the energy alive." },
-  { icon: FaTrophy, title: "Big Spender Badge", desc: "The person with the highest share gets crowned. Friendly flex with a golden badge." },
-  { icon: FaHistory, title: "Last Time You Paid", desc: "Never forget who covered the last round of chiya. Keeps a running tab for the whole squad." },
-  { icon: FaShieldAlt, title: "Awkwardness Shield", desc: "Send anonymous nudge reminders to friends who forgot to pay. We play the bad guy, not you." },
-  { icon: FaUsers, title: "Breakup Safe Mode", desc: "Instantly settle everything and clear the history with one tap. Clean slate for everyone involved." },
-  { icon: FaMobileAlt, title: "Install as App", desc: "Works offline, installs on your home screen like a native app. Full PWA experience, zero app-store hassle." },
-];
-
-const steps = [
-  { title: "Snap or enter bill", desc: "Take a photo of the restaurant bill or just type in the total amount manually." },
-  { title: "Select items", desc: "Invite friends via link or QR. Everyone taps the items they actually ate." },
-  { title: "Pay clean amount", desc: "Pay your exact share instantly via integrated eSewa or Khalti wallets." },
-];
 
 const testimonials = [
   { name: "Ujwal T.", role: "CS Student, Kathmandu", text: "Finally, no more WhatsApp calculator screenshots after momo night. BaadFaad just works." },
@@ -62,7 +26,33 @@ const testimonials = [
 ];
 
 const wrap = "mx-auto w-full max-w-6xl";
-const bigLink = "flex min-h-15 items-center justify-center rounded-2xl px-8 text-lg font-bold";
+const bigLink = "press flex min-h-15 items-center justify-center rounded-2xl px-8 text-lg font-bold";
+
+const NOTES = ["bg-marigold md:-rotate-2", "bg-[#c9dcff] md:rotate-1 md:translate-y-6", "bg-[#ffd9cd] md:-rotate-1"];
+
+/** A WhatsApp group getting its split: messages pop in one after another. */
+function Chat() {
+  const [ref, seen] = useInView(0.4);
+  const pop = (delay) => ({ className: seen ? "animate-pop" : "", style: { animationDelay: delay } });
+  return (
+    <div ref={ref} className="w-full max-w-md justify-self-center rounded-[2rem] bg-white p-5 lg:justify-self-end lg:rotate-2">
+      <div className="flex items-center gap-3 border-b border-line pb-4">
+        <Face name="Mandala Group" />
+        <p className="text-lg font-bold">Mandala Group 2026</p>
+      </div>
+      <div {...pop("0.1s")}>
+        <p className="mt-4 w-[88%] rounded-2xl rounded-tl-sm bg-page px-4 py-3 text-base">Aaja ko dinner ko bill split gareko xu hai guys. Heram la!</p>
+      </div>
+      <div {...pop("0.7s")}>
+        <div className="mt-3 ml-auto w-[88%] rounded-2xl rounded-tr-sm bg-mint-soft px-4 py-3">
+          <p className="text-base font-bold">Momo Night</p>
+          <p className="mt-2 text-sm">Your share</p>
+          <p className="font-display text-4xl font-bold">Rs&nbsp;5,630</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Landing() {
   const navigate = useNavigate();
@@ -95,23 +85,28 @@ export default function Landing() {
       <Topbar />
 
       <main>
-        <section className="bg-leaf-dark px-4 py-12 text-white sm:px-6 lg:py-20">
-          <div className={`${wrap} grid items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16`}>
+        <Story />
+
+        <div aria-hidden="true" className="overflow-hidden bg-marigold py-6 sm:py-8">
+          <p className="slide-words w-max font-display text-[clamp(3.5rem,11vw,9rem)] font-extrabold leading-none whitespace-nowrap">
+            Scan it. Split it. Settle it. Eat more momo. Scan it. Split it. Settle it.
+          </p>
+        </div>
+
+        <section id="features" className="scroll-mt-18 bg-page px-4 py-16 sm:px-6 lg:py-28">
+          <div className={wrap}>
+            <h2 className="text-4xl sm:text-5xl">Designed for real tables</h2>
+            <p className="mt-3 mb-10 max-w-2xl text-lg text-muted">9 features that handle the social complexity of sharing costs.</p>
+            <FeatureTiles />
+          </div>
+        </section>
+
+        <section className="bg-leaf-dark px-4 py-16 text-white sm:px-6 lg:py-28">
+          <div className={`${wrap} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
             <div>
-              <h1 className="text-[clamp(3.25rem,13vw,6rem)] leading-[0.92]! font-extrabold!">
-                Split bills.<br />Not friendships.
-              </h1>
-              <p className="mt-6 max-w-xl text-xl">
-                Seamless bill splitting and payment management for Nepal. No more Rs&nbsp;7 drama. Just scan, split and settle.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link to="/login" className={`${bigLink} bg-marigold text-ink hover:brightness-95`}>Start splitting</Link>
-                <a href="#how-it-works" className={`${bigLink} border-2 border-white/60 hover:bg-white/10`}>See how it works</a>
-              </div>
-              <div className="mt-8 flex items-center gap-4">
-                <Faces names={["Ujwal", "Rojash", "Samana", "Regan"]} />
-                <p className="text-base">Joined by <strong>10k+ groups</strong> this month, across Nepal</p>
-              </div>
+              <h2 className="text-4xl sm:text-6xl">Go on, split one yourself</h2>
+              <p className="mt-4 max-w-md text-lg">Somebody left early? Tap their name. The table shares the bill again.</p>
+              <img src="/art/friends.webp" alt="" loading="lazy" className="mt-10 hidden w-full max-w-md lg:block" />
             </div>
             <TableDemo />
           </div>
@@ -119,72 +114,20 @@ export default function Landing() {
 
         <section className="px-4 py-16 sm:px-6 lg:py-24">
           <div className={wrap}>
-            <h2 className="text-4xl">The 10-minute awkward ritual</h2>
-            <p className="mt-3 max-w-2xl text-lg text-muted">We&apos;ve all been there. The dinner is done, but the headache is just starting.</p>
-            <div className="mt-10 grid gap-8 md:grid-cols-3">
-              {pains.map(({ icon: Icon, title, desc }) => (
-                <article key={title} className="border-t-4 border-chilli pt-5">
-                  <Icon className="text-3xl text-chilli" aria-hidden="true" />
-                  <h3 className="mt-3 text-2xl">{title}</h3>
-                  <p className="mt-2 text-base text-muted">{desc}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="features" className="scroll-mt-18 bg-page px-4 py-16 sm:px-6 lg:py-24">
-          <div className={wrap}>
-            <h2 className="text-4xl">Designed for real tables</h2>
-            <p className="mt-3 max-w-2xl text-lg text-muted">9 features that handle the social complexity of sharing costs.</p>
-            <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
-              {features.map(({ icon: Icon, title, desc }) => (
-                <li key={title} className="flex gap-4">
-                  <span className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full bg-leaf text-xl text-white">
-                    <Icon aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3 className="text-xl">{title}</h3>
-                    <p className="mt-1 text-base text-muted">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        <section id="how-it-works" className="scroll-mt-18 bg-marigold px-4 py-16 sm:px-6 lg:py-24">
-          <div className={wrap}>
-            <h2 className="text-4xl">3 simple steps to harmony</h2>
-            <p className="mt-3 text-lg">Because splitting should be as fast as eating.</p>
-            <ol className="mt-10 grid gap-9 md:grid-cols-3">
-              {steps.map((s, i) => (
-                <li key={s.title}>
-                  <span aria-hidden="true" className="block font-display text-[5.5rem] font-extrabold leading-[0.8]">{i + 1}</span>
-                  <h3 className="mt-4 text-2xl">{s.title}</h3>
-                  <p className="mt-1 max-w-sm text-base">{s.desc}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section className="px-4 py-16 sm:px-6 lg:py-24">
-          <div className={wrap}>
             <h2 className="text-4xl">Loved by real groups</h2>
             <p className="mt-3 text-lg text-muted">Hear what our users say about splitting with BaadFaad.</p>
-            <div className="mt-10 grid gap-10 md:grid-cols-3">
-              {testimonials.map((t) => (
-                <figure key={t.name} className="flex flex-col">
-                  <div role="img" aria-label="5 out of 5 stars" className="mb-3 flex gap-1 text-[#c98a00]">
+            <div className="mt-12 grid gap-6 md:grid-cols-3">
+              {testimonials.map((t, i) => (
+                <figure key={t.name} className={`flex flex-col rounded-[2rem] p-7 transition-[rotate,scale] duration-500 ease-spring hover:scale-[1.03] hover:rotate-0 ${NOTES[i]}`}>
+                  <div role="img" aria-label="5 out of 5 stars" className="mb-3 flex gap-1 text-ink">
                     {[1, 2, 3, 4, 5].map((n) => <FaStar key={n} aria-hidden="true" />)}
                   </div>
-                  <blockquote className="flex-1 text-lg">“{t.text}”</blockquote>
-                  <figcaption className="mt-5 flex items-center gap-3">
-                    <Face name={t.name} />
+                  <blockquote className="flex-1 text-xl font-medium">“{t.text}”</blockquote>
+                  <figcaption className="mt-6 flex items-center gap-3">
+                    <Face name={t.name} className="ring-3 ring-white" />
                     <span>
                       <span className="block text-base font-bold">{t.name}</span>
-                      <span className="block text-sm text-muted">{t.role}</span>
+                      <span className="block text-sm">{t.role}</span>
                     </span>
                   </figcaption>
                 </figure>
@@ -204,26 +147,14 @@ export default function Landing() {
                 <FaWhatsapp className="text-2xl" aria-hidden="true" /> Share on WhatsApp
               </a>
             </div>
-            <div className="w-full max-w-md justify-self-center rounded-3xl bg-white p-5 lg:justify-self-end">
-              <div className="flex items-center gap-3 border-b border-line pb-4">
-                <Face name="Mandala Group" />
-                <p className="text-lg font-bold">Mandala Group 2026</p>
-              </div>
-              <p className="mt-4 w-[88%] rounded-2xl rounded-tl-sm bg-page px-4 py-3 text-base">
-                Aaja ko dinner ko bill split gareko xu hai guys. Heram la!
-              </p>
-              <div className="mt-3 ml-auto w-[88%] rounded-2xl rounded-tr-sm bg-mint-soft px-4 py-3">
-                <p className="text-base font-bold">Momo Night</p>
-                <p className="mt-2 text-sm">Your share</p>
-                <p className="font-display text-3xl font-bold">Rs&nbsp;5,630</p>
-              </div>
-            </div>
+            <Chat />
           </div>
         </section>
 
         <section className="px-4 py-16 text-center sm:px-6 lg:py-24">
           <div className="mx-auto max-w-2xl">
-            <h2 className="text-4xl">Install BaadFaad on your phone</h2>
+            <img src="/art/steamer.webp" alt="" loading="lazy" className="mx-auto mb-6 w-64 motion-safe:animate-float" />
+            <h2 className="text-4xl sm:text-5xl">Install BaadFaad on your phone</h2>
             <p className="mt-4 text-lg text-muted">
               Works offline, loads instantly and lives on your home screen. No app store required, and it updates itself. Just tap <strong className="text-ink">Install</strong> when prompted.
             </p>

@@ -26,14 +26,17 @@ export default function TransferList({ transfers, myRowId, actions }) {
             <div className="flex items-center gap-3">
               <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
                 <Face name={t.fromName} />
-                <FaArrowRight className="text-sm text-muted" />
+                <span className="relative flex w-9 items-center justify-center">
+                  <FaArrowRight className="text-sm text-muted" />
+                  {!done && <span className="coin-trip motion-reduce:hidden" />}
+                </span>
                 <Face name={t.toName} />
               </span>
               <p className="min-w-0 flex-1 text-base leading-snug wrap-break-word">
                 <strong>{pays ? "You" : first(t.fromName)}</strong> {done ? "paid" : pays ? "pay" : "pays"} <strong>{gets ? "you" : first(t.toName)}</strong>
                 <span className="block font-display text-2xl font-bold">{formatNPR(done ? paid || t.dueAmount || t.amount : left)}</span>
               </p>
-              {done && <FaCheckCircle className="shrink-0 text-3xl text-leaf" aria-label="Done" />}
+              {done && <FaCheckCircle className="shrink-0 animate-pop text-3xl text-leaf" aria-label="Done" />}
             </div>
             {!done && paid > 0 && <p className="mt-2 text-sm text-muted">{formatNPR(paid)} already paid.</p>}
             {buttons && <div className="mt-3 flex flex-col gap-2 sm:flex-row">{buttons}</div>}

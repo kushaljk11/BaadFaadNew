@@ -17,6 +17,7 @@ import { ConnectionPill, ParticipantListSkeleton } from "../../components/common
 import { ActionBar, Face, FlowSteps, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import ParticipantEntry from "../../components/common/ParticipantEntry";
+import { realEmail } from "../../utills/email";
 import { queryParam, buildPath } from "../../utills/helper";
 
 export default function SessionLobby() {
@@ -132,6 +133,7 @@ export default function SessionLobby() {
         name: participantName,
         isHost: typeof p.isHost === "boolean" ? p.isHost : index === 0,
         isGuest: Boolean(p.participant) && !p.user,
+        email: realEmail(p.email),
         isYou,
       });
     }
@@ -151,7 +153,7 @@ export default function SessionLobby() {
     if (!newlyAdded?.name || !sessionId) return;
     setGuestBusy(true);
     try {
-      await api.post(`/session/${sessionId}/guests`, { name: newlyAdded.name.trim() });
+      await api.post(`/session/${sessionId}/guests`, { name: newlyAdded.name.trim(), email: newlyAdded.email || "" });
       toast.success(`${newlyAdded.name.trim()} added`);
       await fetchLobbyData();
     } catch (e) {
@@ -206,7 +208,7 @@ export default function SessionLobby() {
                   <span className="flex gap-2 text-sm text-muted">
                     {p.isYou && <span>You</span>}
                     {p.isHost && <span>Made this split</span>}
-                    {p.isGuest && !p.isHost && <span>No phone</span>}
+                    {p.isGuest && !p.isHost && <span className="wrap-anywhere">{(isCurrentUserHost && p.email) || "Added by the host"}</span>}
                   </span>
                 </span>
                 {p.isGuest && canAddGuests ? (
@@ -239,9 +241,9 @@ export default function SessionLobby() {
 
       {canAddGuests && (
         <section className="card">
-          <h2 className="text-xl">Someone without a phone?</h2>
-          <p className="mb-3 text-base text-muted">Add their name. You can mark their share as paid later.</p>
-          <ParticipantEntry participants={[]} onChange={handleAddParticipant} disabled={guestBusy} placeholder="Friend's name" />
+          <h2 className="text-xl">Is someone not here?</h2>
+          <p className="mb-3 text-base text-muted">Add them yourself. You can mark their share as paid later.</p>
+          <ParticipantEntry participants={[]} onChange={handleAddParticipant} disabled={guestBusy} />
         </section>
       )}
 

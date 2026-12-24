@@ -2,12 +2,12 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
-import { createSplitRecord, finalizeOwnedSplit, findSplitForUser, syncSplitMembers, updateOwnedSplit, updateSplitContributions } from '../repositories/split.repository.js';
-import { createSessionForSplit, joinSessionAsUser } from '../repositories/session.repository.js';
+import { createSplitRecord, finalizeOwnedSplit, findSplitForUser, setSplitPersonEmail, syncSplitMembers, updateOwnedSplit, updateSplitContributions } from '../repositories/split.repository.js';
+import { addGuestToSession, createSessionForSplit, joinSessionAsUser } from '../repositories/session.repository.js';
 import { createGroupRecord, findGroupIdForSplit, listGroupsForUser } from '../repositories/group.repository.js';
 import { recordSettlementPayment } from '../repositories/settlementPayment.repository.js';
 import { completeGatewayTransaction, reserveGatewayTransaction } from '../repositories/payment.repository.js';
-import { getOwnedSplitSummary, reserveNudge } from '../repositories/nudge.repository.js';
+import { getOwnedSplitSummary, listOwnedNudges, reserveNudge } from '../repositories/nudge.repository.js';
 
 const enabled = process.env.RUN_DB_TESTS === '1';
 const options = { skip: enabled ? false : 'set RUN_DB_TESTS=1 to run PostgreSQL integration tests' };
@@ -120,16 +120,69 @@ test('a split listing friends first has a single payer', options, async () => {
   assert.deepEqual(split.breakdown.map((row) => row.paidAmount), [0, 100]);
 });
 
-test('nudges and summaries never go to typed-in or placeholder addresses', options, async () => {
+test('reminders and summaries go to the address the host typed, without a link', options, async () => {
+  const [host, other] = await makeUsers('Host', 'Other');
+  const typed = `friend-${randomUUID()}@example.com`;
+  const { split } = await createSplitRecord({ createdBy: host.id, splitType: 'equal', totalAmount: 90, participants: [{ name: 'Asha', email: typed }, { name: 'NoMail' }] });
+  const asha = split.breakdown.find((row) => row.name === 'Asha');
+  const noMail = split.breakdown.find((row) => row.name === 'NoMail');
+  assert.equal(asha.email, typed);
+  assert.equal(noMail.email, '');
+
+  const result = await reserveNudge({ senderId: host.id, splitParticipantId: asha.id, payLink: 'https://evil.example' });
+  assert.equal(result.nudge.recipientEmail, typed);
+  assert.equal(result.nudge.payLink, '');
+  assert.equal((await reserveNudge({ senderId: host.id, splitParticipantId: noMail.id })).nudge.recipientEmail, '');
+
+  // The address can be changed later, survives a recalculation, and can be removed.
+  const change = (ownerId, splitParticipantId, email) => setSplitPersonEmail({ id: split.id, ownerId, splitParticipantId, email });
+  const later = `later-${randomUUID()}@example.com`;
+  assert.equal((await change(other.id, noMail.id, later)).status, 'not-found');
+  assert.equal((await change(host.id, noMail.id, typed)).status, 'duplicate-email');
+  assert.equal((await change(host.id, split.breakdown.find((row) => row.user).id, later)).status, 'has-account');
+  assert.equal((await change(host.id, noMail.id, later)).status, 'saved');
+  await updateOwnedSplit({ id: split.id, ownerId: host.id, data: { totalAmount: 120 } });
+  const emails = async () => (await getOwnedSplitSummary(split.id, host.id)).breakdown.map((row) => row.email);
+  assert.deepEqual((await emails()).sort(), [host.email, typed, later].sort());
+  await change(host.id, asha.id, '');
+  assert.deepEqual((await emails()).sort(), ['', host.email, later].sort());
+  // Summaries are counted, but are not listed as reminders.
+  assert.ok((await listOwnedNudges(host.id)).every((row) => row.status !== 'summary'));
+});
+
+test('mail to typed addresses is limited', options, async () => {
   const [host] = await makeUsers('Host');
-  const { split } = await createSplitRecord({ createdBy: host.id, splitType: 'equal', totalAmount: 100, participants: [{ name: 'Victim', email: 'stranger@example.com' }] });
-  const target = split.breakdown.find((row) => row.name === 'Victim');
-  const result = await reserveNudge({ senderId: host.id, splitParticipantId: target.id, payLink: 'https://evil.example' });
-  assert.equal(result.status, 'reserved');
-  assert.equal(result.nudge.recipientEmail, '');
-  assert.ok(!JSON.stringify(result.nudge).includes('evil.example'));
-  const summary = await getOwnedSplitSummary(split.id, host.id);
-  assert.deepEqual(summary.breakdown.map((row) => row.email).filter(Boolean), [host.email]);
+  const nameOnly = randomUUID();
+  await getPrisma().user.create({ data: { id: nameOnly, name: 'Unverified', email: `guest-${nameOnly}@local` } });
+  created.push(nameOnly);
+  const typed = `friend-${randomUUID()}@example.com`;
+  const make = async (createdBy) => (await createSplitRecord({ createdBy, splitType: 'equal', totalAmount: 100, participants: [{ name: 'Asha', email: typed }] })).split;
+
+  const unverified = await make(nameOnly);
+  const target = unverified.breakdown.find((row) => row.name === 'Asha').id;
+  assert.equal((await reserveNudge({ senderId: nameOnly, splitParticipantId: target })).status, 'sender-unverified');
+  assert.equal((await getOwnedSplitSummary(unverified.id, nameOnly)).blocked, 'sender-unverified');
+
+  const split = await make(host.id);
+  for (let n = 0; n < 5; n += 1) assert.equal((await getOwnedSplitSummary(split.id, host.id)).blocked, null);
+  const sixth = await getOwnedSplitSummary(split.id, host.id);
+  assert.equal(sixth.blocked, 'daily-limit');
+  assert.deepEqual(sixth.breakdown.map((row) => row.email).filter(Boolean), [host.email]);
+  assert.equal((await reserveNudge({ senderId: host.id, splitParticipantId: split.breakdown.find((row) => row.name === 'Asha').id })).status, 'daily-limit');
+});
+
+test('a friend added to a live session keeps the typed email in the split', options, async () => {
+  const [host] = await makeUsers('Host');
+  const { split } = await createSplitRecord({ createdBy: host.id, splitType: 'equal', totalAmount: 100 });
+  const sessionId = await startSession(split, host);
+  const typed = `friend-${randomUUID()}@example.com`;
+  const add = (name, email) => addGuestToSession({ sessionId, hostId: host.id, name, email });
+  assert.equal((await add('Asha', typed)).status, 'added');
+  assert.equal((await add('Again', typed.toUpperCase())).status, 'duplicate-email');
+  assert.equal((await add('Self', host.email)).status, 'duplicate-email');
+  await syncSplitMembers(split.id);
+  const saved = await findSplitForUser(split.id, host.id);
+  assert.equal(saved.breakdown.find((row) => row.name === 'Asha').email, typed);
 });
 
 test('a live split has one group, and archived groups are not listed', options, async () => {

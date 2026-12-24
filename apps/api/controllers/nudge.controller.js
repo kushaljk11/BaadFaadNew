@@ -10,6 +10,11 @@ import {
 } from '../repositories/nudge.repository.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
+const BLOCKED = {
+  'sender-unverified': [403, 'Sign in with Google first. Then you can email friends who are not on BaadFaad.'],
+  'daily-limit': [429, 'This person has had enough emails for today. Please try again tomorrow.'],
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const createAndSendNudge = async (req, res) => {
@@ -23,6 +28,7 @@ export const createAndSendNudge = async (req, res) => {
     if (result.status === 'not-found') return res.status(404).json({ message: 'Split participant not found' });
     if (result.status === 'forbidden') return res.status(403).json({ message: 'You are not allowed to nudge this participant' });
     if (result.status === 'settled') return res.status(409).json({ message: 'This participant has no outstanding balance' });
+    if (BLOCKED[result.status]) return res.status(BLOCKED[result.status][0]).json({ message: BLOCKED[result.status][1] });
     if (result.status === 'throttled') {
       res.set('Retry-After', String(result.retryAfterSeconds));
       return res.status(429).json({ message: 'A recent nudge already exists', retryAfterSeconds: result.retryAfterSeconds });
@@ -69,10 +75,11 @@ export const sendSplitSummary = async (req, res) => {
     const summary = await getOwnedSplitSummary(splitId, req.user.id);
     if (!summary) return res.status(404).json({ message: 'Split not found' });
     const recipients = summary.breakdown.filter((row) => row.email);
+    if (!recipients.length && summary.blocked) return res.status(BLOCKED[summary.blocked][0]).json({ message: BLOCKED[summary.blocked][1] });
     if (!recipients.length) return res.status(400).json({ message: 'Nobody in this split has an email address' });
     const settled = await Promise.allSettled(recipients.map(async (recipient) => {
       const template = createSplitSummaryTemplate({
-        recipientName: recipient.name, groupName: summary.groupName, totalAmount: summary.totalAmount,
+        recipientName: recipient.name, senderName: summary.senderName, groupName: summary.groupName, totalAmount: summary.totalAmount,
         participantCount: summary.breakdown.length, recipientShare: recipient.share,
         recipientPaid: recipient.amountPaid, recipientDue: recipient.balanceDue, participants: summary.breakdown,
       });
