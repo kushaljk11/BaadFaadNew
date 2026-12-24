@@ -148,7 +148,7 @@ export const broadcastSplitEvent = async (splitId, eventName, payload = {}) => {
     const prisma = getPrisma();
     const [sessions, groups] = await Promise.all([
       prisma.session.findMany({ where: { splitId }, select: { id: true } }),
-      prisma.group.findMany({ where: { splitId }, select: { id: true } }),
+      prisma.group.findMany({ where: { OR: [{ splitId }, { bills: { some: { id: splitId } } }] }, select: { id: true } }),
     ]);
     const rooms = [...sessions, ...groups].map((r) => String(r.id));
     if (rooms.length === 0) return;

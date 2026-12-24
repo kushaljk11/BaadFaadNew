@@ -15,6 +15,7 @@ import {
   FaTimesCircle,
   FaWifi,
 } from 'react-icons/fa';
+import { t } from '../../utills/i18n';
 
 /**
  * EmptyState — shown when a list or container has no data.
@@ -36,7 +37,7 @@ export function EmptyState({
         </span>
       )}
       <div className="max-w-sm">
-        <p className="font-display text-xl font-bold text-ink">{heading}</p>
+        <p className="font-display text-xl font-bold text-ink">{t(heading)}</p>
         {description && <p className="mt-1 text-base text-muted">{description}</p>}
       </div>
       {action}
@@ -63,7 +64,7 @@ export function ErrorBanner({ message, onRetry }) {
           onClick={onRetry}
           className="min-h-12 rounded-xl border-2 border-chilli/40 bg-white px-5 text-base font-bold text-chilli"
         >
-          Try again
+          {t("Try again")}
         </button>
       )}
     </div>
@@ -112,7 +113,7 @@ export function StatusBadge({ status = 'pending', className = '' }) {
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-bold ${STATUS_STYLES[meta.tone]} ${className}`}
     >
-      {icon} {meta.label}
+      {icon} {t(meta.label)}
     </span>
   );
 }
@@ -125,7 +126,7 @@ export function ConnectionPill({ status = 'connected' }) {
     return (
       <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold bg-mint-soft text-leaf-dark">
         <span className="h-2 w-2 rounded-full bg-leaf animate-pulse" />
-        Live
+        {t("Live")}
       </span>
     );
   }
@@ -133,7 +134,7 @@ export function ConnectionPill({ status = 'connected' }) {
     return (
       <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold bg-mint-soft text-leaf-dark">
         <span className="h-2 w-2 rounded-full bg-leaf" />
-        Updates by itself
+        {t("Updates by itself")}
       </span>
     );
   }
@@ -141,14 +142,14 @@ export function ConnectionPill({ status = 'connected' }) {
     return (
       <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold bg-marigold-soft text-[#6b4700]">
         <span className="h-2 w-2 rounded-full bg-marigold animate-ping" />
-        Syncing...
+        {t("Syncing...")}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold bg-white text-muted">
       <span className="h-2 w-2 rounded-full bg-muted" />
-      Offline
+      {t("Offline")}
     </span>
   );
 }
@@ -161,7 +162,7 @@ export function OfflineBanner({ onRetry }) {
     <div className="relative z-50 bg-marigold text-ink px-4 py-3 text-sm font-bold flex items-center justify-between shadow-xs">
       <span className="flex items-center gap-2">
         <FaWifi className="text-sm" />
-        No internet right now. You can look around, but splitting and paying need a connection.
+        {t("No internet right now. You can look around, but splitting and paying need a connection.")}
       </span>
       {onRetry && (
         <button
@@ -169,7 +170,7 @@ export function OfflineBanner({ onRetry }) {
           onClick={onRetry}
           className="min-h-12 rounded-xl bg-white px-4 text-sm font-bold text-ink"
         >
-          Retry
+          {t("Retry")}
         </button>
       )}
     </div>
@@ -271,7 +272,7 @@ export class ErrorBoundary extends Component {
             <FaExclamationTriangle className="text-2xl" />
           </span>
           <div>
-            <p className="font-display text-2xl font-bold text-ink">Something went wrong</p>
+            <p className="font-display text-2xl font-bold text-ink">{t("Something went wrong")}</p>
             <p className="mt-1 text-base text-muted">{this.state.message}</p>
           </div>
           <button
@@ -279,7 +280,7 @@ export class ErrorBoundary extends Component {
             onClick={() => this.setState({ hasError: false, message: '' })}
             className="min-h-13 rounded-2xl bg-leaf px-6 text-base font-bold text-white hover:bg-leaf-dark"
           >
-            Try again
+            {t("Try again")}
           </button>
         </div>
       );

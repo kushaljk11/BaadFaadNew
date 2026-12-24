@@ -21,6 +21,7 @@ import LoadingButton from "../../components/common/LoadingButton";
 import { queryParam, buildPath } from "../../utills/helper";
 import toast from "react-hot-toast";
 import QRCode from "qrcode";
+import { t } from "../../utills/i18n";
 
 export default function ReadyToSplit() {
   const navigate = useNavigate();
@@ -68,7 +69,7 @@ export default function ReadyToSplit() {
   }, [fetchSession]);
 
   const handleParticipantJoined = useCallback((data) => {
-    if (data?.newParticipant?.name) toast.success(`${data.newParticipant.name} joined`);
+    if (data?.newParticipant?.name) toast.success(t("{0} joined", [data.newParticipant.name]));
     // Group joins carry group members, session joins carry session rows:
     // refetch rather than trusting either payload shape.
     fetchSession();
@@ -165,8 +166,8 @@ export default function ReadyToSplit() {
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={2} />
-      <PageTitle title="Invite your friends" aside={<ConnectionPill status={connectionStatus} />}>
-        Friends point their phone camera at this code. That is all.
+      <PageTitle title={t("Invite your friends")} aside={<ConnectionPill status={connectionStatus} />}>
+        {t("Friends point their phone camera at this code. That is all.")}
       </PageTitle>
 
       {loading ? (
@@ -176,7 +177,7 @@ export default function ReadyToSplit() {
           <h2 className="text-2xl wrap-break-word">{splitName}</h2>
           <div className="mx-auto mt-4 w-full max-w-72 rounded-3xl bg-marigold p-4">
             {qrCodeImage ? (
-              <img src={qrCodeImage} alt={`QR code to join ${splitName}`} className="aspect-square w-full rounded-2xl bg-white object-contain p-2" />
+              <img src={qrCodeImage} alt={t("QR code to join {0}", [splitName])} className="aspect-square w-full rounded-2xl bg-white object-contain p-2" />
             ) : (
               <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-white text-6xl text-muted">
                 <FaQrcode aria-hidden="true" />
@@ -185,26 +186,26 @@ export default function ReadyToSplit() {
           </div>
 
           <p className="mt-4 text-lg font-bold" aria-live="polite">
-            {participantCount === 1 ? "1 person is here" : `${participantCount} people are here`}
+            {participantCount === 1 ? t("1 person is here") : t("{0} people are here", [participantCount])}
           </p>
 
           <div className="mt-5 grid gap-3 border-t border-line pt-5 sm:grid-cols-2">
             <LoadingButton variant="outline" onClick={handleNativeShare} icon={<FaShareAlt aria-hidden="true" />}>
-              Send the link
+              {t("Send the link")}
             </LoadingButton>
             <LoadingButton
               variant="outline"
               onClick={handleCopyLink}
               icon={copied ? <FaCheck className="text-leaf" aria-hidden="true" /> : <FaCopy aria-hidden="true" />}
             >
-              {copied ? "Link copied" : "Copy the link"}
+              {copied ? t("Link copied") : t("Copy the link")}
             </LoadingButton>
           </div>
         </section>
       )}
 
       <button type="button" onClick={handleGoToLobby} className="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold text-leaf-dark underline underline-offset-4">
-        See who joined, or add someone without a phone
+        {t("See who joined, or add someone without a phone")}
       </button>
 
       <ActionBar>
@@ -215,7 +216,7 @@ export default function ReadyToSplit() {
             navigate(buildPath("/split/scan", { splitId, sessionId, type: type || (groupId ? "group" : "session"), groupId }))
           }
         >
-          Next: add the bill
+          {t("Next: add the bill")}
         </LoadingButton>
       </ActionBar>
     </DashboardShell>

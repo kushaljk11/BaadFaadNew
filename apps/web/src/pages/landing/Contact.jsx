@@ -30,7 +30,6 @@ export default function Contact() {
     setError("");
     try {
       await api.post("/mail/send", {
-        to: "contact@baadfaad.com",
         subject: `Contact from ${formData.name || "Anonymous"} (${formData.email})`,
         text: formData.message,
       });
@@ -52,14 +51,13 @@ export default function Contact() {
             Have a burning question or just want to say hi? We&apos;re all ears and ready to help you level up.
           </p>
           <img src="/art/friends.webp" alt="" className="mt-6 -mb-5 w-72 animate-peek" />
-          <a href="mailto:contact@baadfaad.com" className="press relative flex max-w-md items-center gap-4 rounded-3xl bg-leaf p-5 text-white hover:bg-leaf-dark">
+          <a href="mailto:info.baadfaad@gmail.com" className="press relative flex max-w-md items-center gap-4 rounded-3xl bg-leaf p-5 text-white hover:bg-leaf-dark">
             <FaEnvelope className="shrink-0 text-3xl" aria-hidden="true" />
             <span className="min-w-0">
               <span className="block text-sm">Email support</span>
-              <span className="block text-lg font-bold wrap-anywhere">contact@baadfaad.com</span>
+              <span className="block text-lg font-bold wrap-anywhere">info.baadfaad@gmail.com</span>
             </span>
           </a>
-          <p className="mt-5 text-base text-muted">Average response time: under 2 hours</p>
         </section>
 
         <section className="card">

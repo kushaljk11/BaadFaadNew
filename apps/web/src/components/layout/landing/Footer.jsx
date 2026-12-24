@@ -27,6 +27,8 @@ export default function Footer() {
             <a href="/#features" className={row}>Features</a>
             <a href="/#how-it-works" className={row}>How it works</a>
             <Link to="/contact" className={row}>Contact</Link>
+            <Link to="/privacy" className={row}>Privacy</Link>
+            <Link to="/terms" className={row}>Rules</Link>
           </nav>
           <nav aria-label="Get started">
             <h2 className="mb-2 text-xl">Get started</h2>
@@ -41,7 +43,7 @@ export default function Footer() {
           <p className="-mt-3 font-display text-[clamp(2.1rem,11.5vw,9rem)] tracking-tight font-extrabold leading-[0.85] text-mint">BaadFaad</p>
         </div>
         <div className="flex flex-col gap-2 border-t border-white/20 py-6 text-sm text-mint-soft sm:flex-row sm:justify-between">
-          <p>© 2026 BaadFaad Inc. All rights reserved.</p>
+          <p>© 2026 BaadFaad. Made by students in Nepal.</p>
           <p>Split bills, not friendships.</p>
         </div>
       </div>

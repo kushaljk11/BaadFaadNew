@@ -14,6 +14,7 @@ import {
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 import { createInvitationToken } from '../utils/invitation.js';
 import { getPrisma } from '../config/prisma.js';
+import { createGroupInvitation } from '../repositories/group.repository.js';
 
 import { webBaseUrl } from '../utils/publicUrl.js';
 
@@ -28,6 +29,17 @@ const error = (res, status, message) => res.status(status).json({ success: false
 const validUuid = (value) => UUID.test(String(value ?? ''));
 const emit = (room, event, payload) => {
   try { getIO().to(String(room)).emit(event, payload); } catch { /* socket is non-critical */ }
+};
+
+const groupInviteExpiry = () => new Date(Date.now() + Math.min(365, Math.max(1, Number(process.env.GROUP_INVITE_DURATION_DAYS) || 30)) * 86400000);
+
+/** A fresh link for the owner: earlier ones expire, but a flat or a trip goes on. */
+export const createInvite = async (req, res, next) => {
+  try {
+    const { token, tokenHash } = createInvitationToken();
+    const created = await createGroupInvitation({ groupId: req.params.groupId, ownerId: req.user.id, tokenHash, expiresAt: groupInviteExpiry() });
+    return created ? res.status(201).json({ success: true, token }) : error(res, 404, 'Group not found');
+  } catch (cause) { return next(cause); }
 };
 
 export const createGroup = async (req, res) => {
@@ -73,7 +85,7 @@ export const createGroup = async (req, res) => {
       qrCode,
       invitation: {
         tokenHash: invitation.tokenHash,
-        expiresAt: new Date(Date.now() + Math.min(365, Math.max(1, Number(process.env.GROUP_INVITE_DURATION_DAYS) || 30)) * 86400000),
+        expiresAt: groupInviteExpiry(),
       },
     });
     return res.status(201).json({ success: true, message: 'Group created successfully with QR code', data: group, inviteUrl: joinUrl });

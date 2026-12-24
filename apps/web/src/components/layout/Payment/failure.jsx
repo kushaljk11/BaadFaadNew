@@ -11,6 +11,7 @@ import api from "../../../config/config";
 import { base64Decode } from "../../../utills/helper";
 import LoadingButton from "../../common/LoadingButton";
 import ResultPage from "./ResultPage";
+import { t } from "../../../utills/i18n";
 
 export default function PaymentFailure() {
   const navigate = useNavigate();
@@ -39,18 +40,18 @@ export default function PaymentFailure() {
   return (
     <ResultPage
       tone="bad"
-      title="The payment did not work"
+      title={t("The payment did not work")}
       actions={
         <>
-          <LoadingButton fullWidth size="lg" onClick={() => navigate(-1)}>Try again</LoadingButton>
-          <LoadingButton fullWidth variant="outline" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>
+          <LoadingButton fullWidth size="lg" onClick={() => navigate(-1)}>{t("Try again")}</LoadingButton>
+          <LoadingButton fullWidth variant="outline" onClick={() => navigate("/dashboard")}>{t("Go to home")}</LoadingButton>
         </>
       }
       details={productId && (
-        <p className="failure-details mt-5 text-sm text-muted">Payment number: <span className="break-all">{productId}</span></p>
+        <p className="failure-details mt-5 text-sm text-muted">{t("Payment number:")} <span className="break-all">{productId}</span></p>
       )}
     >
-      You can try again. If money did leave your wallet, the wallet company will send it back in 1 to 3 working days.
+      {t("You can try again. If money did leave your wallet, the wallet company will send it back in 1 to 3 working days.")}
     </ResultPage>
   );
 }

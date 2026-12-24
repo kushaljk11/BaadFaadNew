@@ -23,6 +23,7 @@ import toast from "react-hot-toast";
 import { ActionBar, Choice, FlowSteps, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import ParticipantEntry from "../../components/common/ParticipantEntry";
+import { t } from "../../utills/i18n";
 
 const SPLIT_METHODS = [
   {
@@ -69,7 +70,7 @@ export default function CreateSplit() {
   const handleCreate = async () => {
     const trimmed = splitName.trim();
     if (!trimmed) {
-      setError("Type a name first, for example Dinner");
+      setError(t("Type a name first, for example Dinner"));
       return;
     }
     setError("");
@@ -84,7 +85,7 @@ export default function CreateSplit() {
         const isOAuthUser = Boolean(userEmail) && !userEmail.endsWith("@local");
 
         if (!isOAuthUser) {
-          toast.error("To make a group, sign in with Google first");
+          toast.error(t("To make a group, sign in with Google first"));
           navigate("/login", {
             state: { from: { pathname: "/split/create", search: "?type=group" } },
           });
@@ -141,14 +142,14 @@ export default function CreateSplit() {
           } catch {}
         }
 
-        toast.success("Group is ready");
+        toast.success(t("Group is ready"));
         navigate(
           `/split/ready?splitId=${split._id}&sessionId=${session._id}&type=group&groupId=${groupId}&invite=${encodeURIComponent(
             groupInviteToken || inviteToken || ""
           )}`
         );
       } else {
-        toast.success("Ready. Now invite your friends");
+        toast.success(t("Ready. Now invite your friends"));
         navigate(
           `/split/ready?splitId=${split._id}&sessionId=${session._id}&type=session&invite=${encodeURIComponent(
             inviteToken || ""
@@ -176,13 +177,13 @@ export default function CreateSplit() {
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={1} />
-      <PageTitle title={mode === "group" ? "Make a new group" : "Split a bill"}>
-        Give it a name. Everything else can wait.
+      <PageTitle title={mode === "group" ? t("Make a new group") : t("Split a bill")}>
+        {t("Give it a name. Everything else can wait.")}
       </PageTitle>
 
       <section className="card">
         <label htmlFor="splitName" className="mb-2 block text-lg font-bold">
-          What is it for?
+          {t("What is it for?")}
         </label>
         <input
           id="splitName"
@@ -198,7 +199,7 @@ export default function CreateSplit() {
               handleCreate();
             }
           }}
-          placeholder="Type a name"
+          placeholder={t("Type a name")}
           className={`field ${error ? "border-chilli!" : ""}`}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "splitName-error" : undefined}
@@ -209,44 +210,44 @@ export default function CreateSplit() {
             {error}
           </p>
         )}
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick names">
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t("Quick names")}>
           {QUICK_NAMES[mode].map((name) => (
             <button
               key={name}
               type="button"
-              onClick={() => { setSplitName(name); setError(""); }}
+              onClick={() => { setSplitName(t(name)); setError(""); }}
               className="min-h-12 rounded-full border-2 border-line px-4 text-base font-medium hover:border-leaf"
             >
-              {name}
+              {t(name)}
             </button>
           ))}
         </div>
       </section>
 
       <section className="card">
-        <h2 className="text-xl">Will you use it again?</h2>
+        <h2 className="text-xl">{t("Will you use it again?")}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Choice icon={FaReceipt} title="Just once" hint="One meal, one bill" selected={mode === "session"} onClick={() => setMode("session")} />
-          <Choice icon={FaUsers} title="Keep as a group" hint="Flat, trip, office. Needs Google sign-in" selected={mode === "group"} onClick={() => setMode("group")} />
+          <Choice icon={FaReceipt} title={t("Just once")} hint={t("One meal, one bill")} selected={mode === "session"} onClick={() => setMode("session")} />
+          <Choice icon={FaUsers} title={t("Keep as a group")} hint={t("Flat, trip, office. Needs Google sign-in")} selected={mode === "group"} onClick={() => setMode("group")} />
         </div>
       </section>
 
       <details className="card group">
         <summary className="flex min-h-12 items-center justify-between gap-3 text-lg font-bold">
           <span>
-            More choices
-            <span className="block text-sm font-medium text-muted">Add friends now, or choose how to share. You can also do this later.</span>
+            {t("More choices")}
+            <span className="block text-sm font-medium text-muted">{t("Add friends now, or choose how to share. You can also do this later.")}</span>
           </span>
           <FaChevronDown className="shrink-0 text-leaf transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
 
         <div className="mt-5 space-y-6 border-t border-line pt-5">
           <div>
-            <h2 className="mb-2 text-xl">Add friends</h2>
+            <h2 className="mb-2 text-xl">{t("Add friends")}</h2>
             <ParticipantEntry participants={participants} onChange={setParticipants} />
           </div>
           <div>
-            <h2 className="mb-2 text-xl">How do you want to share it?</h2>
+            <h2 className="mb-2 text-xl">{t("How do you want to share it?")}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {SPLIT_METHODS.map((m) => (
                 <Choice key={m.id} icon={m.icon} title={m.title} hint={m.desc} selected={splitType === m.id} onClick={() => setSplitType(m.id)} />
@@ -257,8 +258,8 @@ export default function CreateSplit() {
       </details>
 
       <ActionBar>
-        <LoadingButton fullWidth size="lg" loading={loading} loadingText="Getting ready..." onClick={handleCreate}>
-          Next: invite friends
+        <LoadingButton fullWidth size="lg" loading={loading} loadingText={t("Getting ready...")} onClick={handleCreate}>
+          {t("Next: invite friends")}
         </LoadingButton>
       </ActionBar>
     </DashboardShell>

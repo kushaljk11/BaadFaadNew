@@ -6,6 +6,7 @@ import { useState } from "react";
 import { FaPen, FaTrash } from "react-icons/fa";
 import { listNames } from "../../utills/balance";
 import { formatNPR } from "../../utills/formatNPR";
+import { t } from "../../utills/i18n";
 
 const iconButton = "flex h-12 w-11 shrink-0 items-center justify-center rounded-xl text-muted sm:w-12";
 
@@ -24,10 +25,10 @@ export default function BillItemRow({ item, who = [], editable, onChange, onRemo
     return (
       <li className="py-3">
         <form onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
-          <input aria-label="Edit item name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="field" />
+          <input aria-label={t("Edit item name")} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="field" />
           <div className="flex gap-2">
             <input
-              aria-label="Edit item price"
+              aria-label={t("Edit item price")}
               type="number"
               inputMode="decimal"
               min="0.01"
@@ -36,7 +37,7 @@ export default function BillItemRow({ item, who = [], editable, onChange, onRemo
               onChange={(e) => setDraft({ ...draft, price: e.target.value })}
               className="field min-w-0 flex-1"
             />
-            <button type="submit" aria-label="Save item" className="min-h-13 rounded-[0.875rem] bg-leaf px-6 text-base font-bold text-white">Save</button>
+            <button type="submit" aria-label={t("Save item")} className="min-h-13 rounded-[0.875rem] bg-leaf px-6 text-base font-bold text-white">{t("Save")}</button>
           </div>
         </form>
       </li>
@@ -47,15 +48,15 @@ export default function BillItemRow({ item, who = [], editable, onChange, onRemo
     <li className="flex min-h-14 items-center gap-1 py-1">
       <span className="min-w-0 flex-1 pr-2">
         <span className="block text-base font-medium leading-snug wrap-break-word">{item.name}</span>
-        {who.length > 0 && <span className="block text-sm text-muted">For {listNames(who)}</span>}
+        {who.length > 0 && <span className="block text-sm text-muted">{t("For {0}", [listNames(who)])}</span>}
       </span>
       <span className="shrink-0 text-base font-bold">{formatNPR(item.price)}</span>
       {editable && (
         <>
-          <button type="button" onClick={() => setDraft({ name: item.name, price: item.price })} aria-label={`Edit ${item.name}`} className={`${iconButton} hover:bg-mint-soft hover:text-leaf`}>
+          <button type="button" onClick={() => setDraft({ name: item.name, price: item.price })} aria-label={t("Edit {0}", [item.name])} className={`${iconButton} hover:bg-mint-soft hover:text-leaf`}>
             <FaPen aria-hidden="true" />
           </button>
-          <button type="button" onClick={onRemove} aria-label={`Remove ${item.name}`} className={`${iconButton} hover:bg-chilli-soft hover:text-chilli`}>
+          <button type="button" onClick={onRemove} aria-label={t("Remove {0}", [item.name])} className={`${iconButton} hover:bg-chilli-soft hover:text-chilli`}>
             <FaTrash aria-hidden="true" />
           </button>
         </>

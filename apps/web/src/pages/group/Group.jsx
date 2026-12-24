@@ -11,6 +11,7 @@ import api from "../../config/config";
 import { EmptyState, ErrorBanner, SkeletonCard } from "../../components/common/primitives";
 import { Face, Faces, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
+import { t } from "../../utills/i18n";
 
 export default function Group() {
   const navigate = useNavigate();
@@ -51,13 +52,13 @@ export default function Group() {
 
   return (
     <DashboardShell>
-      <PageTitle title="My groups">
-        For flatmates, trips and friends you often share costs with.
+      <PageTitle title={t("My groups")}>
+        {t("For flatmates, trips and friends you often share costs with.")}
       </PageTitle>
 
       {failed && (
         <ErrorBanner
-          message="We could not load your groups. Check your internet and try again."
+          message={t("We could not load your groups. Check your internet and try again.")}
           onRetry={() => { setLoading(true); setFailed(false); setAttempt((n) => n + 1); }}
         />
       )}
@@ -70,8 +71,8 @@ export default function Group() {
             <EmptyState
               icon={FaUserFriends}
               art="friends"
-              heading="No groups yet"
-              description="Make a group once, and find its bill and payments here any time."
+              heading={t("No groups yet")}
+              description={t("Make a group once, and find its bill and payments here any time.")}
             />
           </div>
         )
@@ -88,7 +89,7 @@ export default function Group() {
                   <Face name={group.name || "Group"} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-lg font-bold leading-snug wrap-break-word">{group.name}</span>
-                    <span className="block text-sm text-muted">{count} {count === 1 ? "person" : "people"}</span>
+                    <span className="block text-sm text-muted">{count === 1 ? t("1 person") : t("{0} people", [count])}</span>
                     {names.length > 0 && <span className="mt-2 block sm:hidden"><Faces names={names} /></span>}
                   </span>
                   {names.length > 0 && <span className="hidden sm:block"><Faces names={names} /></span>}
@@ -102,7 +103,7 @@ export default function Group() {
 
       {!loading && (
         <LoadingButton fullWidth size="lg" icon={<FaPlus aria-hidden="true" />} onClick={() => navigate("/split/create?type=group")}>
-          Make a new group
+          {t("Make a new group")}
         </LoadingButton>
       )}
     </DashboardShell>

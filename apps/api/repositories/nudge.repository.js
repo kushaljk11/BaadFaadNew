@@ -1,5 +1,6 @@
 import { getPrisma } from '../config/prisma.js';
 import { fromPaisa } from '../utils/money.js';
+import { groupDebtOf } from './groupMoney.repository.js';
 import { loadSplitDto, mailAddress, realEmail } from './split.repository.js';
 import { webBaseUrl } from '../utils/publicUrl.js';
 
@@ -41,20 +42,32 @@ async function splitContext(tx, splitParticipantId, senderId) {
   const duePaisa = debts.reduce((sum, t) => sum + BigInt(t.remainingAmountPaisa), 0n);
   if (duePaisa <= 0n) return { status: 'settled' };
 
-  const group = await tx.group.findFirst({ where: { splitId: target.splitId, isActive: true }, select: { name: true, id: true } });
+  const group = await tx.group.findFirst({ where: { OR: [{ splitId: target.splitId }, { bills: { some: { id: target.splitId } } }], isActive: true }, select: { name: true, id: true } });
   const sender = await tx.user.findUnique({ where: { id: senderId }, select: { name: true, email: true } });
   return { status: 'ok', target, split, sender, group, duePaisa };
 }
 
-export async function reserveNudge({ senderId, splitParticipantId, currency = 'NPR', dueDate = 'soon' }) {
+/** The same person over all of a group's bills. */
+async function groupContext(tx, { groupId, personId, senderId }) {
+  const debt = await groupDebtOf(tx, { groupId, personId, senderId });
+  if (debt.status !== 'ok') return debt;
+  const target = await tx.splitParticipant.findUnique({ where: { id: debt.splitParticipantId }, include: { user: true, participant: true } });
+  const sender = await tx.user.findUnique({ where: { id: senderId }, select: { name: true, email: true } });
+  return { status: 'ok', target, split: { id: target.splitId, name: '' }, sender, group: debt.group, duePaisa: debt.duePaisa };
+}
+
+export async function reserveNudge({ senderId, splitParticipantId: rowId, groupId, personId, currency = 'NPR', dueDate = 'soon' }) {
   const prisma = getPrisma();
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${senderId}:${splitParticipantId}`})) IS NULL AS "lockAcquired"`;
-    const context = await splitContext(tx, splitParticipantId, senderId);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${senderId}:${personId || rowId}`})) IS NULL AS "lockAcquired"`;
+    const context = groupId ? await groupContext(tx, { groupId, personId, senderId }) : await splitContext(tx, rowId, senderId);
     if (context.status !== 'ok') return context;
+    const splitParticipantId = context.target.id;
+    // One reminder per person, whichever of the group's bills it was sent about.
+    const samePerson = groupId ? (await tx.splitParticipant.findMany({ where: { split: { groupId }, OR: [{ userId: personId }, { participantId: personId }] }, select: { id: true } })).map((row) => row.id) : [splitParticipantId];
     const cooldownMinutes = Math.max(1, Number(process.env.NUDGE_COOLDOWN_MINUTES) || 15);
     const recent = await tx.nudge.findFirst({ where: {
-      senderId, splitParticipantId, status: { in: ['pending', 'sent'] },
+      senderId, splitParticipantId: { in: samePerson }, status: { in: ['pending', 'sent'] },
       createdAt: { gte: new Date(Date.now() - cooldownMinutes * 60000) },
     } });
     if (recent) return { status: 'throttled', retryAfterSeconds: Math.max(1, Math.ceil((recent.createdAt.getTime() + cooldownMinutes * 60000 - Date.now()) / 1000)) };

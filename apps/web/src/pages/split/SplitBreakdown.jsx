@@ -37,6 +37,7 @@ import {
   calculateCustomSplit,
   calculateItemSplit,
 } from "../../utills/calculationEngine";
+import { t } from "../../utills/i18n";
 
 const METHODS = [
   { id: "equal", icon: FaBalanceScale, title: "Everyone pays the same", hint: "The easiest way" },
@@ -106,7 +107,7 @@ export default function SplitBreakdown() {
       }
     } catch {
       setLoadFailed(true);
-      toast.error("We could not load this bill", { id: "load-split" });
+      toast.error(t("We could not load this bill"), { id: "load-split" });
     }
     return null;
   }, [splitId]);
@@ -345,19 +346,19 @@ export default function SplitBreakdown() {
     if (!owed.length) return;
     setSettlingId(row._id);
     try {
-      for (const t of owed) {
+      for (const debt of owed) {
         await api.post(`/splits/${splitId}/settlement-payments`, {
-          fromParticipantId: t.fromParticipantId,
-          toParticipantId: t.toParticipantId,
-          amount: Number(t.remainingAmount),
+          fromParticipantId: debt.fromParticipantId,
+          toParticipantId: debt.toParticipantId,
+          amount: Number(debt.remainingAmount),
           method: "CASH",
           note: "Marked as received from the split breakdown",
         });
       }
-      toast.success(`${row.name || "Payment"} marked as paid`);
+      toast.success(t("{0} marked as paid", [row.name || t("Payment")]));
       await fetchSplit();
     } catch (err) {
-      toast.error(err.response?.data?.message || "Could not record the repayment");
+      toast.error(t(err.response?.data?.message) || t("Could not record the repayment"));
       await fetchSplit();
     } finally {
       setSettlingId(null);
@@ -366,7 +367,7 @@ export default function SplitBreakdown() {
 
   const handleSaveMethod = async () => {
     if (!calculationResult?.isValid) {
-      toast.error(calculationResult?.error || "Check the shares first");
+      toast.error(calculationResult?.error || t("Check the shares first"));
       return;
     }
     setSavingMethod(true);
@@ -392,9 +393,9 @@ export default function SplitBreakdown() {
 
       setMethodDirty(false);
       await fetchSplit();
-      toast.success("Shares saved");
+      toast.success(t("Shares saved"));
     } catch (err) {
-      toast.error(err.response?.data?.message || "Could not save the shares");
+      toast.error(t(err.response?.data?.message) || t("Could not save the shares"));
     } finally {
       setSavingMethod(false);
     }
@@ -402,22 +403,22 @@ export default function SplitBreakdown() {
 
   const handleNotifyAll = async () => {
     if (!split?._id || breakdown.length === 0) {
-      toast.error("No split data to notify about");
+      toast.error(t("No split data to notify about"));
       return;
     }
 
     setNotifying(true);
-    const toastId = toast.loading("Sending emails...");
+    const toastId = toast.loading(t("Sending emails..."));
 
     try {
       const { data } = await api.post("/nudge/split-summary", { splitId: split._id });
       toast.dismiss(toastId);
-      if (!data.sent) toast.error("The emails could not be sent. Please try again later.");
-      else if (data.failed) toast(`Sent to ${data.sent} of ${data.totalRecipients} people. The rest could not be delivered.`);
-      else toast.success(`Summary sent to ${data.sent} ${data.sent === 1 ? "person" : "people"}`);
+      if (!data.sent) toast.error(t("The emails could not be sent. Please try again later."));
+      else if (data.failed) toast(t("Sent to {0} of {1} people. The rest could not be delivered.", [data.sent, data.totalRecipients]));
+      else toast.success(data.sent === 1 ? t("Summary sent to 1 person") : t("Summary sent to {0} people", [data.sent]));
     } catch (err) {
       toast.dismiss(toastId);
-      toast.error(err.response?.data?.message || "Could not send the emails");
+      toast.error(t(err.response?.data?.message) || t("Could not send the emails"));
     } finally {
       setNotifying(false);
     }
@@ -440,7 +441,7 @@ export default function SplitBreakdown() {
     return (
       <DashboardShell hideBottomNav backTo="/dashboard">
         {loadFailed || !splitId ? (
-          <ErrorBanner message="We could not open this bill. Check your internet and try again." onRetry={splitId ? fetchSplit : undefined} />
+          <ErrorBanner message={t("We could not open this bill. Check your internet and try again.")} onRetry={splitId ? fetchSplit : undefined} />
         ) : (
           <><SkeletonCard lines={3} /><SkeletonCard lines={5} /></>
         )}
@@ -451,16 +452,16 @@ export default function SplitBreakdown() {
   if (isEmpty) {
     return (
       <DashboardShell backTo="/dashboard">
-        <PageTitle title={split.name || "Your bill"} />
+        <PageTitle title={split.name || t("Your bill")} />
         <div className="card">
           <EmptyState
             icon={FaReceipt}
             art="receipt"
-            heading="There is no bill here yet"
-            description={isHost ? "Take a photo of it, or type what you bought." : "Your friend has not added it yet."}
+            heading={t("There is no bill here yet")}
+            description={isHost ? t("Take a photo of it, or type what you bought.") : t("Your friend has not added it yet.")}
             action={isHost && (
               <LoadingButton size="lg" onClick={() => navigate(buildPath("/split/scan", { splitId, sessionId, type, groupId }))}>
-                Add the bill
+                {t("Add the bill")}
               </LoadingButton>
             )}
           />
@@ -472,13 +473,13 @@ export default function SplitBreakdown() {
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={4} />
-      <PageTitle title="Share the bill" aside={<ConnectionPill status={connectionStatus} />}>
-        {split.name ? `${split.name}. ` : ""}{formatNPR(totalAmount)} for {participantCount} {participantCount === 1 ? "person" : "people"}.
+      <PageTitle title={t("Share the bill")} aside={<ConnectionPill status={connectionStatus} />}>
+        {split.name ? `${split.name}. ` : ""}{participantCount === 1 ? t("{0} for 1 person.", [formatNPR(totalAmount)]) : t("{0} for {1} people.", [formatNPR(totalAmount), participantCount])}
       </PageTitle>
 
       {split.settlementError && (
         <Notice tone="warn" role="alert">
-          {split.settlementError}. {canEdit ? "Choose who paid and how to share it again." : "Ask the person who made this bill to fix it."}
+          {t(split.settlementError)}. {canEdit ? t("Choose who paid and how to share it again.") : t("Ask the person who made this bill to fix it.")}
         </Notice>
       )}
 
@@ -492,7 +493,7 @@ export default function SplitBreakdown() {
 
       {canEdit && (
         <section className="card">
-          <h2 className="text-xl">How do you want to share it?</h2>
+          <h2 className="text-xl">{t("How do you want to share it?")}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {METHODS.map((m) => (
               <Choice key={m.id} icon={m.icon} title={m.title} hint={m.hint} selected={activeMethod === m.id} disabled={savingMethod} onClick={() => chooseMethod(m.id)} />
@@ -501,8 +502,8 @@ export default function SplitBreakdown() {
 
           {activeMethod === "item_based" && billItems.some((item) => !item.isCharge) && (
             <div className="mt-5 border-t border-line pt-5">
-              <p className="text-base font-bold">Tap who had each item</p>
-              <p className="text-sm text-muted">Tax and service are shared fairly by what each person ordered.</p>
+              <p className="text-base font-bold">{t("Tap who had each item")}</p>
+              <p className="text-sm text-muted">{t("Tax and service are shared fairly by what each person ordered.")}</p>
               <ul className="mt-3 space-y-5">
                 {billItems.filter((item) => !item.isCharge).map((item) => {
                   const assigned = itemAssignments[item.index] ?? mergedParticipants.map((_, i) => i);
@@ -512,7 +513,7 @@ export default function SplitBreakdown() {
                         <span className="min-w-0 wrap-break-word">{item.name}</span>
                         <span className="shrink-0">{formatNPR(item.lineTotal)}</span>
                       </p>
-                      <div className="flex flex-wrap gap-2" role="group" aria-label={`Who shared ${item.name}`}>
+                      <div className="flex flex-wrap gap-2" role="group" aria-label={t("Who shared {0}", [item.name])}>
                         {mergedParticipants.map((person, pIdx) => (
                           <PersonToggle key={pIdx} name={nameOf(person, pIdx)} on={assigned.includes(pIdx)} disabled={savingMethod} onClick={() => toggleItemAssignee(item.index, pIdx)} />
                         ))}
@@ -527,7 +528,7 @@ export default function SplitBreakdown() {
       )}
 
       <section aria-labelledby="shares" className="card">
-        <h2 id="shares" className="mb-2 text-xl">Each person&apos;s share</h2>
+        <h2 id="shares" className="mb-2 text-xl">{t("Each person's share")}</h2>
         {canEdit && calculationResult && !calculationResult.isValid && (
           <Notice tone="warn" className="mb-3" role="status">{calculationResult.error}</Notice>
         )}
@@ -549,12 +550,12 @@ export default function SplitBreakdown() {
                 <div className="flex items-center gap-3">
                   <Face name={name} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-base font-bold leading-snug wrap-break-word">{name}{isMe && <span className="font-medium text-muted"> (you)</span>}</p>
+                    <p className="text-base font-bold leading-snug wrap-break-word">{name}{isMe && <span className="font-medium text-muted"> {t("(you)")}</span>}</p>
                     {/* Balances are for the saved split, so hide them while it is being changed. */}
                     {!methodDirty && (
                       <p className={`text-sm font-bold ${owes > 0 ? "text-chilli" : "text-leaf-dark"}`}>
-                        {owes > 0 ? `Has to pay ${formatNPR(owes)}` : gets > 0 ? `Gets back ${formatNPR(gets)}` : "All done"}
-                        {owes > 0 && paidBack > 0 && <span className="font-medium text-muted">. Paid {formatNPR(paidBack)} so far</span>}
+                        {owes > 0 ? t("Has to pay {0}", [formatNPR(owes)]) : gets > 0 ? t("Gets back {0}", [formatNPR(gets)]) : t("All done")}
+                        {owes > 0 && paidBack > 0 && <span className="font-medium text-muted">{t(". Paid {0} so far", [formatNPR(paidBack)])}</span>}
                       </p>
                     )}
                   </div>
@@ -568,7 +569,7 @@ export default function SplitBreakdown() {
                         min="0"
                         step={activeMethod === "percentage" ? "0.1" : "1"}
                         max={activeMethod === "percentage" ? "100" : undefined}
-                        aria-label={activeMethod === "percentage" ? `Percent for ${name}` : `Amount for ${name}`}
+                        aria-label={activeMethod === "percentage" ? t("Percent for {0}", [name]) : t("Amount for {0}", [name])}
                         value={(activeMethod === "percentage" ? percentageDrafts : customDrafts)[i] ?? ""}
                         onChange={(e) => {
                           const setDrafts = activeMethod === "percentage" ? setPercentageDrafts : setCustomDrafts;
@@ -591,7 +592,7 @@ export default function SplitBreakdown() {
                     disabled={settlingId === b._id}
                     className="mt-2 min-h-12 w-full rounded-xl border-2 border-line px-4 text-base font-bold hover:border-leaf disabled:opacity-50 sm:ml-15 sm:w-auto"
                   >
-                    {settlingId === b._id ? "Saving..." : `${name.split(" ")[0]} has paid`}
+                    {settlingId === b._id ? t("Saving...") : t("{0} has paid", [name.split(" ")[0]])}
                   </button>
                 )}
               </li>
@@ -601,30 +602,30 @@ export default function SplitBreakdown() {
       </section>
 
       {isHost && !methodDirty && (
-        <LoadingButton fullWidth variant="outline" loading={notifying} loadingText="Sending..." onClick={handleNotifyAll} icon={<FaRegPaperPlane aria-hidden="true" />}>
-          Email everyone their share
+        <LoadingButton fullWidth variant="outline" loading={notifying} loadingText={t("Sending...")} onClick={handleNotifyAll} icon={<FaRegPaperPlane aria-hidden="true" />}>
+          {t("Email everyone their share")}
         </LoadingButton>
       )}
 
       {confirmRow && (
-        <Dialog title={`Has ${confirmRow.name.split(" ")[0]} paid?`} onClose={() => setConfirmRow(null)}>
-          <p className="text-base">This marks <strong>{formatNPR(confirmRow.owes)}</strong> from {confirmRow.name} as paid in cash. Only say yes if the money has been received.</p>
+        <Dialog title={t("Has {0} paid?", [confirmRow.name.split(" ")[0]])} onClose={() => setConfirmRow(null)}>
+          <p className="text-base">{t("This marks {0} from {1} as paid in cash. Only say yes if the money has been received.", [<strong>{formatNPR(confirmRow.owes)}</strong>, confirmRow.name])}</p>
           <div className="mt-5 grid gap-3">
             <LoadingButton fullWidth size="lg" onClick={() => { const { row } = confirmRow; setConfirmRow(null); handleMarkRepaid(row); }}>
-              Yes, {formatNPR(confirmRow.owes)} received
+              {t("Yes, {0} received", [formatNPR(confirmRow.owes)])}
             </LoadingButton>
-            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmRow(null)}>Not yet</LoadingButton>
+            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmRow(null)}>{t("Not yet")}</LoadingButton>
           </div>
         </Dialog>
       )}
 
       <ActionBar>
         {canEdit && methodDirty ? (
-          <LoadingButton fullWidth size="lg" loading={savingMethod} loadingText="Saving..." disabled={!calculationResult?.isValid} onClick={handleSaveMethod}>
-            Save these shares
+          <LoadingButton fullWidth size="lg" loading={savingMethod} loadingText={t("Saving...")} disabled={!calculationResult?.isValid} onClick={handleSaveMethod}>
+            {t("Save these shares")}
           </LoadingButton>
         ) : (
-          <LoadingButton fullWidth size="lg" onClick={handleContinue}>Next: who pays who</LoadingButton>
+          <LoadingButton fullWidth size="lg" onClick={handleContinue}>{t("Next: who pays who")}</LoadingButton>
         )}
       </ActionBar>
     </DashboardShell>

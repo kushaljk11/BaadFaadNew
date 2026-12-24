@@ -98,7 +98,7 @@ export default function AboutUs() {
           <img src="/art/party.webp" alt="" loading="lazy" className="mx-auto mb-6 w-full max-w-md" />
           <h2 className="text-4xl sm:text-6xl">Ready to split smarter?</h2>
           <p className="mx-auto mt-3 max-w-2xl text-lg">
-            Join thousands of students in Nepal who are saving friendships one dinner bill at a time.
+            Save a friendship, one dinner bill at a time.
           </p>
           <div className="mx-auto mt-7 flex max-w-md flex-col justify-center gap-3 sm:flex-row">
             <Link to="/login" className={`${bigLink} bg-marigold text-ink hover:brightness-95`}>Join the beta</Link>

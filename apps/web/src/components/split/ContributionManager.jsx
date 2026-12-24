@@ -12,6 +12,7 @@ import { getContributionSummary } from "../../utills/calculationEngine";
 import LoadingButton from "../common/LoadingButton";
 import PersonToggle from "../common/PersonToggle";
 import { Face, Notice } from "../common/kit";
+import { t } from "../../utills/i18n";
 
 const idOf = (p) =>
   String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
@@ -117,8 +118,8 @@ export default function ContributionManager({
     if (!check.isExact) {
       toast.error(
         check.remaining > 0
-          ? `${formatNPR(check.remaining)} is still missing`
-          : `That is ${formatNPR(Math.abs(check.remaining))} too much`
+          ? t("{0} is still missing", [formatNPR(check.remaining)])
+          : t("That is {0} too much", [formatNPR(Math.abs(check.remaining))])
       );
       return;
     }
@@ -136,13 +137,13 @@ export default function ContributionManager({
       };
 
       const res = await api.put(`/splits/${splitId}/contributions`, payload);
-      toast.success("Saved who paid");
+      toast.success(t("Saved who paid"));
       // Refresh first: clearing `dirty` re-reads the saved payer from the props.
       if (onUpdated) await onUpdated(res.data?.split);
       setDirty(false);
     } catch (err) {
       console.error("Failed to save contributions:", err);
-      toast.error(err.response?.data?.message || "Could not save who paid");
+      toast.error(t(err.response?.data?.message) || t("Could not save who paid"));
       // Show what is really saved rather than the choice that failed.
       if (payerMode === "single") setDirty(false);
     } finally {
@@ -156,9 +157,9 @@ export default function ContributionManager({
   if (!isHost) {
     return (
       <section className="card">
-        <h2 className="text-xl">Who paid at the shop?</h2>
+        <h2 className="text-xl">{t("Who paid at the shop?")}</h2>
         {payers.length === 0 ? (
-          <p className="mt-1 text-base text-muted">Not chosen yet.</p>
+          <p className="mt-1 text-base text-muted">{t("Not chosen yet.")}</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {payers.map((p, i) => (
@@ -176,13 +177,13 @@ export default function ContributionManager({
 
   return (
     <section className="card">
-      <h2 className="text-xl">Who paid at the shop?</h2>
+      <h2 className="text-xl">{t("Who paid at the shop?")}</h2>
       <p className="text-base text-muted">
-        {payerMode === "single" ? "Tap the person who paid the whole bill." : "Type how much each person paid."}
+        {payerMode === "single" ? t("Tap the person who paid the whole bill.") : t("Type how much each person paid.")}
       </p>
 
       {payerMode === "single" ? (
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Who paid the whole bill">
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t("Who paid the whole bill")}>
           {participants.map((p, i) => {
             const id = idOf(p);
             return (
@@ -205,7 +206,7 @@ export default function ContributionManager({
                     inputMode="decimal"
                     min="0"
                     step="any"
-                    aria-label={`Amount ${nameOf(p)} paid`}
+                    aria-label={t("Amount {0} paid", [nameOf(p)])}
                     value={multiDrafts[id] || ""}
                     placeholder="0"
                     onChange={(e) => handleMultiAmountChange(id, e.target.value)}
@@ -220,12 +221,12 @@ export default function ContributionManager({
 
       {payerMode === "multiple" && dirty && !summary.isExact && (
         <Notice tone="warn" className="mt-3" role="status">
-          {summary.remaining > 0 ? `${formatNPR(summary.remaining)} is still missing.` : `That is ${formatNPR(Math.abs(summary.remaining))} too much.`} The bill is {formatNPR(summary.total)}.
+          {t("{0} The bill is {1}.", [summary.remaining > 0 ? t("{0} is still missing.", [formatNPR(summary.remaining)]) : t("That is {0} too much.", [formatNPR(Math.abs(summary.remaining))]), formatNPR(summary.total)])}
         </Notice>
       )}
       {payerMode === "multiple" && dirty && (
-        <LoadingButton fullWidth className="mt-3" loading={saving} loadingText="Saving..." disabled={!summary.isExact} onClick={() => handleSave()}>
-          Save who paid
+        <LoadingButton fullWidth className="mt-3" loading={saving} loadingText={t("Saving...")} disabled={!summary.isExact} onClick={() => handleSave()}>
+          {t("Save who paid")}
         </LoadingButton>
       )}
 
@@ -246,7 +247,7 @@ export default function ContributionManager({
           }}
           className="mt-3 min-h-12 text-base font-bold text-leaf-dark underline underline-offset-4"
         >
-          {payerMode === "single" ? "More than one person paid" : "Only one person paid"}
+          {payerMode === "single" ? t("More than one person paid") : t("Only one person paid")}
         </button>
       )}
     </section>

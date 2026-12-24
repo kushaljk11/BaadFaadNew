@@ -1,38 +1,25 @@
-import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { assertNoHorizontalOverflow, assertNoSeriousAccessibilityViolations, expect, json, signIn, test, widths } from './helpers.js';
 
-const widths = [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440];
-
-async function assertNoHorizontalOverflow(page) {
-  const dimensions = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(dimensions.scrollWidth, `page overflows at ${dimensions.clientWidth}px`).toBeLessThanOrEqual(dimensions.clientWidth + 1);
-}
-
-async function assertNoSeriousAccessibilityViolations(page) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-  expect(results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact))).toEqual([]);
-}
-
-test('public pages have no serious accessibility violations', async ({ page }) => {
-  for (const path of ['/', '/about', '/contact', '/login']) {
+for (const path of ['/', '/about', '/contact', '/login', '/privacy', '/terms']) {
+  test(`${path} has no serious accessibility violations`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator('body')).toBeVisible();
     await assertNoSeriousAccessibilityViolations(page);
-  }
-});
+  });
+}
 
-test('landing and login remain within every supported viewport', async ({ page }) => {
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/', '/login']) {
-      await page.goto(path);
-      await assertNoHorizontalOverflow(page);
-    }
+for (const path of ['/', '/login', '/privacy', '/terms']) {
+  // The landing page draws in 3D, so its widths are shared between tests.
+  for (const some of path === '/' ? [widths.slice(0, 5), widths.slice(5)] : [widths]) {
+    test(`${path} stays within the screen at ${some.join(', ')}px`, async ({ page }) => {
+      for (const width of some) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await assertNoHorizontalOverflow(page);
+      }
+    });
   }
-});
+}
 
 test('protected deep link redirects to login and preserves its destination', async ({ page }) => {
   await page.goto('/group/example/settlement?source=invite');
@@ -106,36 +93,6 @@ test('payment success displays only the server-verified amount', async ({ page }
   await expect(page.locator('.transaction-details')).not.toContainText('999999');
   await expect(page.locator('.transaction-details')).toContainText('Khalti');
   await assertNoHorizontalOverflow(page);
-});
-
-test('group settlement renders normalized balances on mobile', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('token', 'browser-test-token');
-    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'Host', email: 'host@example.test' }));
-  });
-  await page.route('**/api/groups/group-1', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ data: { id: 'group-1', name: 'Weekend Trip', splitId: 'split-1' } }),
-  }));
-  await page.route('**/api/splits/split-1', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ split: {
-      _id: 'split-1', totalAmount: 1000,
-      breakdown: [
-        { user: { _id: 'user-1', name: 'Host', email: 'host@example.test' }, amount: 500, amountPaid: 500, paymentStatus: 'paid' },
-        { user: { _id: 'user-2', name: 'Guest', email: 'guest@example.test' }, amount: 500, amountPaid: 0, paymentStatus: 'unpaid' },
-      ],
-    } }),
-  }));
-  await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto('/group/group-1/settlement');
-  await expect(page.getByRole('heading', { name: 'Who pays who' })).toBeVisible();
-  await expect(page.locator('body')).toContainText('Weekend Trip');
-  await expect(page.locator('body')).toContainText('Guest');
-  await assertNoHorizontalOverflow(page);
-  await assertNoSeriousAccessibilityViolations(page);
 });
 
 test('payment failure state preserves the transaction reference', async ({ page }) => {
@@ -258,46 +215,6 @@ test('host can upload a receipt and review mocked scan results', async ({ page }
   await assertNoHorizontalOverflow(page);
 });
 
-test('nudge page renders member balances at 320px without overflow and is accessible', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('token', 'browser-test-token');
-    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'Host', email: 'host@example.test' }));
-  });
-  await page.route('**/api/groups/group-nudge', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ data: { id: 'group-nudge', name: 'Hiking Trip', splitId: 'split-nudge', createdBy: 'user-1' } }),
-  }));
-  await page.route('**/api/splits/split-nudge', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ split: {
-      _id: 'split-nudge', totalAmount: 3000,
-      breakdown: [
-        { user: { _id: 'user-1', name: 'Host', email: 'host@example.test' }, amount: 1000, amountPaid: 3000, paymentStatus: 'paid' },
-        { user: { _id: 'user-2', name: 'Alice', email: 'alice@example.test' }, amount: 1000, amountPaid: 0, paymentStatus: 'unpaid' },
-        { user: { _id: 'user-3', name: 'Bob', email: 'bob@example.test' }, amount: 1000, amountPaid: 0, paymentStatus: 'unpaid' },
-      ],
-    } }),
-  }));
-  await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto('/group/group-nudge/nudge');
-  // Check page renders correctly
-  await expect(page.getByRole('heading', { name: 'Remind people to pay' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Still to pay' })).toBeVisible();
-  // Verify NPR currency format is used
-  await expect(page.locator('body')).not.toContainText('Rs.', { timeout: 3000 });
-  // Verify accessible nudge button exists for pending members
-  const nudgeBtn = page.getByRole('button', { name: /Send reminder to Alice/i });
-  await expect(nudgeBtn).toBeVisible();
-  // Verify the "Remind everyone" button has an accessible label
-  await expect(page.getByRole('button', { name: /Send reminder to everyone who has not paid/i })).toBeVisible();
-  // No horizontal overflow at 320px
-  await assertNoHorizontalOverflow(page);
-  // No serious accessibility violations
-  await assertNoSeriousAccessibilityViolations(page);
-});
-
 test('PWA manifest, service worker, and offline deep links are available', async ({ page, request, context }) => {
   const manifestLink = await page.goto('/').then(() => page.locator('link[rel="manifest"]').getAttribute('href'));
   expect(manifestLink).toBeTruthy();
@@ -314,12 +231,6 @@ test('PWA manifest, service worker, and offline deep links are available', async
   await page.goto('/about');
   await expect(page.locator('body')).toContainText('Students');
 });
-
-const signIn = (page, user = { id: 'host-1', name: 'Host', email: 'host@example.test' }) => page.addInitScript((u) => {
-  localStorage.setItem('token', 'browser-test-token');
-  localStorage.setItem('user', JSON.stringify(u));
-}, user);
-const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 test('receipt discounts, corrections and item assignments reach the breakdown', async ({ page }) => {
   await signIn(page);
@@ -471,34 +382,6 @@ test('one tap saves who paid, and a failed save goes back to the saved payer', a
   await expect(who.getByRole('button', { name: 'Host' })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('money received is recorded from the group page', async ({ page }) => {
-  await signIn(page);
-  await page.route('**/api/groups/g-1', (route) => route.fulfill(json({ data: { id: 'g-1', name: 'Flat', splitId: 'split-g', createdBy: 'host-1' } })));
-  await page.route('**/api/splits/split-g**', (route) => route.fulfill(json({ split: {
-    _id: 'split-g', createdBy: 'host-1', totalAmount: 600,
-    breakdown: [
-      { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', shareAmount: 300, paidAmount: 600 },
-      { _id: 'row-2', name: 'Asha', shareAmount: 300, paidAmount: 0 },
-    ],
-    settlement: [{ fromParticipantId: 'row-2', fromName: 'Asha', toParticipantId: 'row-1', toName: 'Host', amount: 300, dueAmount: 300, paidAmount: 0, remainingAmount: 300, status: 'UNPAID' }],
-  } })));
-  let sent = null;
-  await page.route(/\/api\/.*(payment|settle)/i, async (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill(json({ payments: [] }));
-    sent = route.request().postDataJSON();
-    await route.fulfill(json({ success: true }, 201));
-  });
-  await page.setViewportSize({ width: 320, height: 900 });
-  await page.goto('/group/g-1/settlement');
-  await page.getByRole('button', { name: 'I got the money' }).click();
-  const dialog = page.getByRole('dialog', { name: 'How much was paid?' });
-  await dialog.getByRole('button', { name: 'Bank' }).click();
-  await assertNoSeriousAccessibilityViolations(page);
-  await dialog.getByRole('button', { name: /^Yes, / }).click();
-  await expect(page.getByText('Payment saved')).toBeVisible();
-  expect(sent).toMatchObject({ amount: 300, method: 'MANUAL' });
-});
-
 test('finishing a bill asks first', async ({ page }) => {
   await signIn(page);
   let writes = 0;
@@ -545,27 +428,4 @@ test('friends are added with an email, and a wrong one is caught', async ({ page
   await assertNoSeriousAccessibilityViolations(page);
   await page.getByRole('button', { name: 'Next: invite friends' }).click();
   await expect.poll(() => sent?.participants).toEqual([{ name: 'Asha', email: 'asha@example.com' }, { name: 'Buwa', email: '' }]);
-});
-
-test('the host can type a missing email and then send the reminder', async ({ page }) => {
-  await signIn(page);
-  await page.route('**/api/groups/g-m', (route) => route.fulfill(json({ data: { id: 'g-m', name: 'Trip', splitId: 'split-m', createdBy: 'host-1' } })));
-  await page.route('**/api/splits/split-m', (route) => route.fulfill(json({ split: { _id: 'split-m', createdBy: 'host-1', totalAmount: 1000, breakdown: [
-    { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', email: 'host@example.test', netBalance: 500, amount: 500 },
-    { _id: 'row-2', participant: { _id: 'p-2', name: 'Buwa', email: 'guest-1@local' }, name: 'Buwa', email: '', netBalance: -500, reimbursementRemaining: 500, amount: 500 },
-  ] } })));
-  let saved;
-  let reminded;
-  await page.route('**/api/splits/split-m/people/row-2/email', async (route) => { saved = route.request().postDataJSON(); await route.fulfill(json({})); });
-  await page.route('**/api/nudge/send', async (route) => { reminded = route.request().postDataJSON(); await route.fulfill(json({ delivered: true }, 201)); });
-  await page.goto('/group/g-m/nudge');
-  await page.getByLabel('Email of Buwa').fill('buwa@example.com');
-  await assertNoSeriousAccessibilityViolations(page);
-  await page.getByRole('button', { name: 'Save email' }).click();
-  await expect(page.getByText('buwa@example.com')).toBeVisible();
-  expect(saved).toEqual({ email: 'buwa@example.com' });
-  await expect(page.getByRole('button', { name: 'Change the email of Buwa' })).toBeVisible();
-  await page.getByRole('button', { name: 'Send reminder to Buwa' }).click();
-  await expect(page.getByText('Reminder sent', { exact: true })).toBeVisible();
-  expect(reminded.splitParticipantId).toBe('row-2');
 });

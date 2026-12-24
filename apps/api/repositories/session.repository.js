@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
 import { consumeInvitation } from '../utils/invitation.js';
+import { logActivity } from './activity.repository.js';
 
 const participantInclude = {
   relationalParticipants: {
@@ -69,10 +70,11 @@ export async function createSessionForSplit({ id, name, splitId, ownerId, qrCode
     });
     // Ensure backing Group exists for persistent membership across dashboards
     const existingGroup = await tx.group.findFirst({ where: { OR: [{ splitId }, { sessionId: id }] } });
+    const groupId = existingGroup?.id || crypto.randomUUID();
     if (!existingGroup) {
       await tx.group.create({
         data: {
-          id: crypto.randomUUID(),
+          id: groupId,
           name,
           createdBy: ownerId,
           splitId,
@@ -85,6 +87,7 @@ export async function createSessionForSplit({ id, name, splitId, ownerId, qrCode
         },
       });
     }
+    if (!split.groupId) await tx.split.update({ where: { id: splitId }, data: { groupId } });
     if (invitation) await tx.invitation.create({ data: {
       type: 'SESSION', tokenHash: invitation.tokenHash, createdById: ownerId,
       sessionId: id, expiresAt: endDate, maxUses: invitation.maxUses || 0,
@@ -151,6 +154,7 @@ export async function joinSessionAsUser({ sessionId, userId, inviteToken, requir
         create: { groupId: linkedGroup.id, userId, role: 'MEMBER' },
         update: { removedAt: null },
       });
+      await logActivity(tx, { groupId: linkedGroup.id, actorId: userId, type: 'joined' });
       if (!linkedGroup.members.includes(userId)) {
         await tx.group.update({
           where: { id: linkedGroup.id },

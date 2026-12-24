@@ -12,7 +12,10 @@ import { Link } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import api from "../../config/config";
 import { formatNPR } from "../../utills/formatNPR";
-import { myBalance, listNames } from "../../utills/balance";
+import { formatDate, t } from "../../utills/i18n";
+import { methodName } from "../../utills/payment";
+import { ClaimAnswer } from "../../components/split/DebtActions";
+import { myBalance, myTotals, listNames } from "../../utills/balance";
 import { EmptyState, ErrorBanner, SplitCardSkeleton, BalanceCardSkeleton } from "../../components/common/primitives";
 import { CountUp } from "../../components/common/motion";
 import { Faces } from "../../components/common/kit";
@@ -31,11 +34,11 @@ function Balance({ kind, amount, people }) {
         <span className={`flex h-9 w-9 items-center justify-center rounded-full ${active ? "bg-white/20" : "bg-mint-soft text-leaf"}`}>
           <Icon aria-hidden="true" />
         </span>
-        {pay ? "You need to pay" : "You will get"}
+        {pay ? t("You need to pay") : t("You will get")}
       </p>
       <p className="mt-2 font-display text-4xl font-bold wrap-break-word"><CountUp value={amount} /></p>
       <p className={`text-base ${active ? "text-white" : "text-muted"}`}>
-        {active ? `${pay ? "to" : "from"} ${listNames(people)}` : pay ? "You owe nobody" : "Nobody owes you"}
+        {active ? (pay ? t("to {0}", [listNames(people)]) : t("from {0}", [listNames(people)])) : pay ? t("You owe nobody") : t("Nobody owes you")}
       </p>
     </div>
   );
@@ -43,12 +46,12 @@ function Balance({ kind, amount, people }) {
 
 /** One short sentence that says where this bill stands for the reader. */
 function statusOf(split, userId) {
-  if (Number(split.totalAmount || 0) <= 0) return { text: "Add the bill", style: "bg-marigold-soft text-[#6b4700]" };
+  if (Number(split.totalAmount || 0) <= 0) return { text: t("Add the bill"), style: "bg-marigold-soft text-[#6b4700]" };
   const { pay, get } = myBalance(split, userId);
-  if (pay > 0) return { text: `You pay ${formatNPR(pay)}`, style: "bg-chilli-soft text-chilli" };
-  if (get > 0) return { text: `You get ${formatNPR(get)}`, style: "bg-mint-soft text-leaf-dark" };
-  if (split.isFullySettled) return { text: "All done", style: "bg-page text-muted" };
-  return { text: "Nothing for you to pay", style: "bg-page text-muted" };
+  if (pay > 0) return { text: t("You pay {0}", [formatNPR(pay)]), style: "bg-chilli-soft text-chilli" };
+  if (get > 0) return { text: t("You get {0}", [formatNPR(get)]), style: "bg-mint-soft text-leaf-dark" };
+  if (split.isFullySettled) return { text: t("All done"), style: "bg-page text-muted" };
+  return { text: t("Nothing for you to pay"), style: "bg-page text-muted" };
 }
 
 const routeOf = (split) => {
@@ -56,7 +59,8 @@ const routeOf = (split) => {
     splitId: split._id,
     sessionId: split.sessionId,
     groupId: split.groupId,
-    type: split.groupId ? "group" : split.sessionId ? "session" : null,
+    // Only the bill a group was started with has a live room.
+    type: !split.sessionId ? null : split.groupId ? "group" : "session",
   };
   // A split without a bill has nothing to show yet, so go straight to adding it.
   return buildPath(Number(split.totalAmount || 0) > 0 ? "/split/breakdown" : "/split/scan", params);
@@ -67,6 +71,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [splits, setSplits] = useState([]);
+  const [claims, setClaims] = useState([]);
   const [attempt, setAttempt] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const userId = user?._id || user?.id;
@@ -77,37 +82,31 @@ export default function Home() {
       .then((res) => { if (active) { setSplits(res.data.splits || []); setFailed(false); } })
       .catch((err) => { console.error("Dashboard fetch error:", err); if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
+    // Extra help on this screen: if it cannot load, the group page still has it.
+    api.get("/groups/claims").then((res) => { if (active) setClaims(res.data.data || []); }).catch(() => {});
     return () => { active = false; };
   }, [attempt]);
 
-  const total = splits.reduce((sum, split) => {
-    const b = myBalance(split, userId);
-    return {
-      pay: sum.pay + b.pay,
-      get: sum.get + b.get,
-      payTo: [...sum.payTo, ...b.payTo],
-      getFrom: [...sum.getFrom, ...b.getFrom],
-    };
-  }, { pay: 0, get: 0, payTo: [], getFrom: [] });
+  const total = myTotals(splits, userId);
 
-  const firstName = user?.name ? user.name.split(" ")[0] : "friend";
+  const firstName = user?.name ? user.name.split(" ")[0] : t("friend");
 
   return (
     <DashboardShell>
       <div className="flex items-end justify-between gap-3 overflow-hidden">
-        <h1 className="pb-3 text-3xl sm:text-4xl">Namaste, {firstName}</h1>
+        <h1 className="pb-3 text-3xl sm:text-4xl">{t("Namaste, {0}", [firstName])}</h1>
         <img src="/art/friends.webp" alt="" className="-mb-5 w-40 animate-peek sm:-mb-7 sm:w-64" />
       </div>
 
       {failed && (
         <ErrorBanner
-          message="We could not load your bills. Check your internet and try again."
+          message={t("We could not load your bills. Check your internet and try again.")}
           onRetry={() => { setLoading(true); setFailed(false); setAttempt((n) => n + 1); }}
         />
       )}
 
       {!failed && (
-        <section aria-label="Your money" className="grid gap-3 sm:grid-cols-2">
+        <section aria-label={t("Your money")} className="grid gap-3 sm:grid-cols-2">
           {loading ? (
             <><BalanceCardSkeleton /><BalanceCardSkeleton /></>
           ) : (
@@ -119,8 +118,24 @@ export default function Home() {
         </section>
       )}
 
+      {claims.length > 0 && (
+        <section aria-labelledby="answers">
+          <h2 id="answers" className="mb-3 text-2xl">{t("Did this money arrive?")}</h2>
+          <ul className="space-y-3">
+            {claims.map((claim) => (
+              <li key={claim.id} className="rounded-2xl border-2 border-leaf/40 bg-mint-soft p-4">
+                <p className="mb-3 text-base wrap-anywhere">
+                  {t("{0} says they paid you {1} ({2}) for {3}.", [<strong>{claim.fromName}</strong>, <strong>{formatNPR(claim.amount)}</strong>, methodName(claim.method), claim.groupName])}
+                </p>
+                <ClaimAnswer groupId={claim.groupId} claimId={claim.id} onDone={() => setAttempt((n) => n + 1)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="actions">
-        <h2 id="actions" className="mb-3 text-2xl">What do you want to do?</h2>
+        <h2 id="actions" className="mb-3 text-2xl">{t("What do you want to do?")}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {[
             { to: "/split/create", art: "receipt", title: "Split a bill", hint: "Share the cost with friends", style: "bg-marigold" },
@@ -129,8 +144,8 @@ export default function Home() {
             <Link key={to} to={to} className={`press group flex min-h-32 items-center gap-4 overflow-hidden rounded-3xl p-4 ${style}`}>
               <img src={`/art/${art}.webp`} alt="" className="-my-2 h-28 w-24 shrink-0 object-contain transition-[scale,rotate] duration-500 ease-spring group-hover:scale-110 group-hover:-rotate-6" />
               <span className="min-w-0 flex-1">
-                <span className="block font-display text-2xl font-bold">{title}</span>
-                <span className="block text-sm">{hint}</span>
+                <span className="block font-display text-2xl font-bold">{t(title)}</span>
+                <span className="block text-sm">{t(hint)}</span>
               </span>
               <FaChevronRight aria-hidden="true" />
             </Link>
@@ -139,7 +154,7 @@ export default function Home() {
       </section>
 
       <section aria-labelledby="bills">
-        <h2 id="bills" className="mb-3 text-2xl">Your bills</h2>
+        <h2 id="bills" className="mb-3 text-2xl">{t("Your bills")}</h2>
         {loading ? (
           <div className="space-y-3"><SplitCardSkeleton /><SplitCardSkeleton /></div>
         ) : splits.length === 0 ? (
@@ -148,15 +163,15 @@ export default function Home() {
               <EmptyState
                 icon={FaReceipt}
                 art="steamer"
-                heading="No bills yet"
-                description="Had momo with friends? Tap “Split a bill” and we will do the maths."
+                heading={t("No bills yet")}
+                description={t("Had momo with friends? Tap “Split a bill” and we will do the maths.")}
               />
             </div>
           )
         ) : (
           <ul className="space-y-3">
             {(showAll ? splits : splits.slice(0, RECENT)).map((split) => {
-              const title = split.name || split.sessionName || split.notes || split.receipt?.restaurant || "Bill";
+              const title = split.name || split.sessionName || split.notes || split.receipt?.restaurant || t("Bill");
               const people = split.breakdown?.length ? split.breakdown : split.participants || [];
               const names = people.map((p) => p.name || p.user?.name || p.participant?.name || "Friend");
               const amount = Number(split.totalAmount || 0);
@@ -168,7 +183,7 @@ export default function Home() {
                       <span className="min-w-0">
                         <span className="block text-lg font-bold leading-snug wrap-break-word">{title}</span>
                         <span className="block text-sm text-muted">
-                          {split.createdAt ? new Date(split.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "Recent"}
+                          {formatDate(split.createdAt, { year: false })}{split.groupName && split.groupName !== title && `, ${split.groupName}`}
                         </span>
                       </span>
                       {amount > 0 && <span className="shrink-0 font-display text-xl font-bold">{formatNPR(amount)}</span>}
@@ -185,7 +200,7 @@ export default function Home() {
         )}
         {!showAll && splits.length > RECENT && (
           <button type="button" onClick={() => setShowAll(true)} className="mt-3 min-h-13 w-full rounded-2xl border-2 border-line bg-white text-base font-bold hover:border-leaf">
-            Show all {splits.length} bills
+            {t("Show all {0} bills", [splits.length])}
           </button>
         )}
       </section>

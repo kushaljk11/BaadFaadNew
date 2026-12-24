@@ -11,7 +11,9 @@ import { Notice, PageTitle } from "../../components/common/kit";
 import { FaStop, FaImage } from "react-icons/fa";
 import jsQR from "jsqr";
 import toast from "react-hot-toast";
-import { queryParam } from "../../utills/helper";
+import { readQrPicture } from "../../utills/qr";
+import { buildPath, queryParam } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 export default function JoinSession() {
   const navigate = useNavigate();
@@ -29,7 +31,7 @@ export default function JoinSession() {
 
   const parseAndNavigate = (rawLink) => {
     if (!rawLink.trim()) {
-      toast.error("Paste the link first");
+      toast.error(t("Paste the link first"));
       return;
     }
 
@@ -48,22 +50,22 @@ export default function JoinSession() {
       const type = String(url.searchParams.get("type") || "session").toLowerCase();
 
       if (groupId || type === "group") {
-        if (!groupId || !splitId || !inviteToken) {
-          toast.error("This link does not work. Ask your friend to send it again.");
+        if (!groupId || !inviteToken) {
+          toast.error(t("This link does not work. Ask your friend to send it again."));
           return;
         }
-        navigate(`/group/join?groupId=${encodeURIComponent(groupId)}&splitId=${encodeURIComponent(splitId)}&type=group&invite=${encodeURIComponent(inviteToken)}`);
+        navigate(buildPath("/group/join", { groupId, splitId, type: "group", invite: inviteToken }));
         return;
       }
 
       if (!splitId || !sessionId || !inviteToken) {
-        toast.error("This link does not work. Ask your friend to send it again.");
+        toast.error(t("This link does not work. Ask your friend to send it again."));
         return;
       }
 
       navigate(`/session/join?splitId=${encodeURIComponent(splitId)}&sessionId=${encodeURIComponent(sessionId)}&type=session&invite=${encodeURIComponent(inviteToken)}`);
     } catch (err) {
-      toast.error("This does not look like a BaadFaad link.");
+      toast.error(t("This does not look like a BaadFaad link."));
     }
   };
 
@@ -79,27 +81,17 @@ export default function JoinSession() {
     setScanError("");
 
     try {
-      const imageBitmap = await createImageBitmap(file);
-      const canvas = document.createElement("canvas");
-      canvas.width = imageBitmap.width;
-      canvas.height = imageBitmap.height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(imageBitmap, 0, 0);
-
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const decoded = jsQR(imageData.data, imageData.width, imageData.height);
-
-      if (!decoded?.data) {
-        toast.error("We could not find a QR code in that picture.");
+      const scannedValue = await readQrPicture(file);
+      if (!scannedValue) {
+        toast.error(t("We could not find a QR code in that picture."));
         return;
       }
 
-      const scannedValue = String(decoded.data).trim();
       setSessionLink(scannedValue);
-      toast.success("Found the QR code");
+      toast.success(t("Found the QR code"));
       parseAndNavigate(scannedValue);
     } catch (err) {
-      toast.error("We could not read that picture. Try a clearer one.");
+      toast.error(t("We could not read that picture. Try a clearer one."));
     } finally {
       setUploadDecoding(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -128,7 +120,7 @@ export default function JoinSession() {
     setScanError("");
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScanError("There is no camera here. Paste the link or use a picture instead.");
+      setScanError(t("There is no camera here. Paste the link or use a picture instead."));
       return;
     }
 
@@ -158,7 +150,7 @@ export default function JoinSession() {
         setSessionLink(scanned);
         stopScanner();
         setScannerOpen(false);
-        toast.success("Found the QR code");
+        toast.success(t("Found the QR code"));
         parseAndNavigate(scanned);
         return true;
       };
@@ -211,7 +203,7 @@ export default function JoinSession() {
 
       rafRef.current = requestAnimationFrame(scanLoop);
     } catch (err) {
-      setScanError("We cannot open your camera. Allow the camera for this site, then try again.");
+      setScanError(t("We cannot open your camera. Allow the camera for this site, then try again."));
       stopScanner();
     }
   };
@@ -230,8 +222,8 @@ export default function JoinSession() {
 
   return (
     <DashboardShell>
-      <PageTitle title="Join a friend">
-        Ask your friend to show you the QR code on their phone.
+      <PageTitle title={t("Join a friend")}>
+        {t("Ask your friend to show you the QR code on their phone.")}
       </PageTitle>
 
       <section className="card">
@@ -242,11 +234,11 @@ export default function JoinSession() {
               <canvas ref={canvasRef} className="hidden" />
             </div>
             <p className="my-3 text-center text-base font-medium" aria-live="polite">
-              {scanError ? "" : scannerActive ? "Point your camera at the QR code" : "Opening your camera..."}
+              {scanError ? "" : scannerActive ? t("Point your camera at the QR code") : t("Opening your camera...")}
             </p>
             {scanError && <Notice tone="bad" role="alert" className="mb-3">{scanError}</Notice>}
             <LoadingButton fullWidth size="lg" variant="outline" icon={<FaStop aria-hidden="true" />} onClick={() => { setScanError(""); setScannerOpen(false); }}>
-              Stop camera
+              {t("Stop camera")}
             </LoadingButton>
           </>
         ) : (
@@ -256,17 +248,17 @@ export default function JoinSession() {
             className="press flex w-full flex-col items-center gap-3 rounded-2xl bg-leaf px-4 py-9 text-white hover:bg-leaf-dark"
           >
             <img src="/art/phone.webp" alt="" className="h-40 w-auto animate-pop" />
-            <span className="font-display text-2xl font-bold">Scan QR code</span>
-            <span className="text-base">Opens your camera</span>
+            <span className="font-display text-2xl font-bold">{t("Scan QR code")}</span>
+            <span className="text-base">{t("Opens your camera")}</span>
           </button>
         )}
       </section>
 
       <section className="card space-y-5">
-        <h2 className="text-xl">No QR code nearby?</h2>
+        <h2 className="text-xl">{t("No QR code nearby?")}</h2>
         <form onSubmit={(e) => { e.preventDefault(); handleJoinSession(); }}>
           <label htmlFor="sessionLink" className="mb-2 block text-base font-bold">
-            Paste the link your friend sent
+            {t("Paste the link your friend sent")}
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input
@@ -274,24 +266,24 @@ export default function JoinSession() {
               id="sessionLink"
               value={sessionLink}
               onChange={(e) => setSessionLink(e.target.value)}
-              placeholder="https://"
+              placeholder={t("https://")}
               autoComplete="off"
               className="field"
             />
-            <LoadingButton type="submit" variant="secondary" className="shrink-0">Join</LoadingButton>
+            <LoadingButton type="submit" variant="secondary" className="shrink-0">{t("Join")}</LoadingButton>
           </div>
         </form>
         <div className="border-t border-line pt-5">
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" aria-label="QR picture" />
+          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" aria-label={t("QR picture")} />
           <LoadingButton
             fullWidth
             variant="outline"
             loading={uploadDecoding}
-            loadingText="Reading the picture..."
+            loadingText={t("Reading the picture...")}
             icon={<FaImage aria-hidden="true" />}
             onClick={() => fileInputRef.current?.click()}
           >
-            Use a picture of the QR code
+            {t("Use a picture of the QR code")}
           </LoadingButton>
         </div>
       </section>

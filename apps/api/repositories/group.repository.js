@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
 import { consumeInvitation } from '../utils/invitation.js';
 import { syncSplitMembers } from './split.repository.js';
+import { logActivity } from './activity.repository.js';
 
 const userDto = (user) => user && ({
   _id: user.id, id: user.id, name: user.name, fullName: user.name,
@@ -62,6 +63,7 @@ export async function createGroupRecord({ id = randomUUID(), name, description, 
     };
     if (existing) await tx.group.update({ where: { id }, data: fields });
     else await tx.group.create({ data: { id, createdBy, ...fields } });
+    if (splitId) await tx.split.updateMany({ where: { id: splitId, createdBy }, data: { groupId: id } });
     for (const userId of uniqueMembers) {
       await tx.groupMember.upsert({
         where: { groupId_userId: { groupId: id, userId } },
@@ -77,6 +79,14 @@ export async function createGroupRecord({ id = randomUUID(), name, description, 
     return created;
   });
   return toGroupDto(await withOwner(prisma, group));
+}
+
+export async function createGroupInvitation({ groupId, ownerId, tokenHash, expiresAt }) {
+  const prisma = getPrisma();
+  const group = await prisma.group.findFirst({ where: { id: groupId, createdBy: ownerId, isActive: true }, select: { id: true } });
+  if (!group) return false;
+  await prisma.invitation.create({ data: { type: 'GROUP', tokenHash, createdById: ownerId, groupId, expiresAt, maxUses: 0 } });
+  return true;
 }
 
 export async function listGroupsForUser(userId, options = {}) {
@@ -132,6 +142,7 @@ export async function addGroupMember({ groupId, actorId, userId, ownerOnly = fal
         update: { removedAt: null },
       });
       await tx.group.update({ where: { id: groupId }, data: { members: [...new Set([...group.members, userId])] } });
+      await logActivity(tx, { groupId, actorId: userId, type: 'joined' });
     }
     return { status: existing ? 'exists' : 'added' };
   });
@@ -151,6 +162,8 @@ export async function removeGroupMember({ groupId, ownerId, userId }) {
     await tx.group.update({ where: { id: groupId }, data: { members: group.members.filter((id) => id !== userId) } });
     // They may also be in the split's live session; leaving means leaving both.
     if (group.splitId) await tx.sessionParticipant.updateMany({ where: { userId, leftAt: null, session: { splitId: group.splitId } }, data: { leftAt: new Date() } });
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
+    await logActivity(tx, { groupId, actorId: ownerId, type: 'removed', data: { name: person?.name || '' } });
     return 'removed';
   });
   return { status, group: status === 'removed' ? await findGroupForUser({ id: groupId, userId: ownerId }) : null };

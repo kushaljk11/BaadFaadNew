@@ -16,14 +16,14 @@ import WordsBand from "../../components/layout/landing/WordsBand";
 import { useInView } from "../../utills/motion";
 import LoadingButton from "../../components/common/LoadingButton";
 import { Face } from "../../components/common/kit";
-import { FaDownload, FaStar, FaWhatsapp } from "react-icons/fa";
+import { FaDownload, FaHandshake, FaHistory, FaQrcode, FaWhatsapp } from "react-icons/fa";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
 
-const testimonials = [
-  { name: "Ujwal T.", role: "CS Student, Kathmandu", text: "Finally, no more WhatsApp calculator screenshots after momo night. BaadFaad just works." },
-  { name: "Rojash T.", role: "Freelancer, Pokhara", text: "The Guilt Calculator saved our friend group. Now nobody can pretend they already paid 😂" },
-  { name: "Rakey S.", role: "Startup Founder", text: "We use it for every team dinner. The Table Timer always gets everyone laughing." },
+const promises = [
+  { icon: FaHandshake, title: "Both sides agree", text: "You say “I paid”. Your friend says “it arrived”. Only then does it count." },
+  { icon: FaQrcode, title: "Money goes to your friend", text: "Pay their own eSewa, Khalti or bank QR. It never waits with us." },
+  { icon: FaHistory, title: "Nothing changes in secret", text: "Everyone in the group sees who added, changed or paid each bill." },
 ];
 
 const wrap = "mx-auto w-full max-w-6xl";
@@ -111,23 +111,15 @@ export default function Landing() {
 
         <section className="px-4 py-16 sm:px-6 lg:py-24">
           <div className={wrap}>
-            <h2 className="text-4xl">Loved by real groups</h2>
-            <p className="mt-3 text-lg text-muted">Hear what our users say about splitting with BaadFaad.</p>
+            <h2 className="text-4xl">Why friends can trust it</h2>
+            <p className="mt-3 text-lg text-muted">Money between friends needs to be clear to everyone.</p>
             <div className="mt-12 grid gap-6 md:grid-cols-3">
-              {testimonials.map((t, i) => (
-                <figure key={t.name} className={`flex flex-col rounded-[2rem] p-7 transition-[rotate,scale] duration-500 ease-spring hover:scale-[1.03] hover:rotate-0 ${NOTES[i]}`}>
-                  <div role="img" aria-label="5 out of 5 stars" className="mb-3 flex gap-1 text-ink">
-                    {[1, 2, 3, 4, 5].map((n) => <FaStar key={n} aria-hidden="true" />)}
-                  </div>
-                  <blockquote className="flex-1 text-xl font-medium">“{t.text}”</blockquote>
-                  <figcaption className="mt-6 flex items-center gap-3">
-                    <Face name={t.name} className="ring-3 ring-white" />
-                    <span>
-                      <span className="block text-base font-bold">{t.name}</span>
-                      <span className="block text-sm">{t.role}</span>
-                    </span>
-                  </figcaption>
-                </figure>
+              {promises.map(({ icon: Icon, title, text }, i) => (
+                <article key={title} className={`rounded-[2rem] p-7 transition-[rotate,scale] duration-500 ease-spring hover:scale-[1.03] hover:rotate-0 ${NOTES[i]}`}>
+                  <Icon className="text-4xl" aria-hidden="true" />
+                  <h3 className="mt-4 text-2xl">{title}</h3>
+                  <p className="mt-2 text-lg">{text}</p>
+                </article>
               ))}
             </div>
           </div>

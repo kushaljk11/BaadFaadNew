@@ -14,8 +14,10 @@ import logo from '@root-assets/Logo-01.png';
 import api from '../../config/config';
 import { API_URL, BASE_URL } from '../../config/config';
 import { AuthContext } from '../../context/authState';
+import { isNepali, setNepali } from '../../utills/i18n';
 import LoadingButton from '../../components/common/LoadingButton';
 import { Notice } from '../../components/common/kit';
+import { t } from '../../utills/i18n';
 
 const GoogleIcon = () => (
   <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -30,7 +32,7 @@ const Login = () => {
   const [fullName, setFullName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(() =>
-    new URLSearchParams(window.location.search).get('error') === 'google' ? 'Google sign-in did not finish. Try again, or use your name.' : ''
+    new URLSearchParams(window.location.search).get('error') === 'google' ? t('Google sign-in did not finish. Try again, or use your name.') : ''
   );
   const navigate = useNavigate();
   const location = useLocation();
@@ -70,7 +72,7 @@ const Login = () => {
 
   const handleContinue = async () => {
     if (!fullName.trim()) {
-      setError('Type your name first');
+      setError(t("Type your name first"));
       return;
     }
     setError('');
@@ -122,7 +124,7 @@ const Login = () => {
       }
     } catch (err) {
       console.error('Error continuing:', err);
-      setError(err.response?.data?.message || 'Could not sign you in. Check your internet and try again.');
+      setError(t(err.response?.data?.message) || t("Could not sign you in. Check your internet and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -130,36 +132,41 @@ const Login = () => {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-page px-4 py-8">
-      <Link to="/" className="mb-2 flex min-h-12 items-center gap-3" aria-label="BaadFaad home">
+      <button type="button" lang={isNepali() ? 'en' : 'ne'} onClick={() => setNepali(!isNepali())} className="mb-3 min-h-12 rounded-full border-2 border-line bg-white px-5 text-base font-bold hover:border-leaf">
+        {isNepali() ? 'English' : 'नेपालीमा हेर्नुहोस्'}
+      </button>
+      <Link to="/" className="mb-2 flex min-h-12 items-center gap-3" aria-label={t("BaadFaad home")}>
         <img src={logo} alt="" className="h-14 w-14 object-contain" />
-        <span className="font-display text-3xl font-bold">BaadFaad</span>
+        <span className="font-display text-3xl font-bold">{t("BaadFaad")}</span>
       </Link>
 
       <img src="/art/friends.webp" alt="" className="-mb-4 w-72 animate-peek" />
       <div className="card relative w-full max-w-md">
-        <h1 className="text-center text-3xl">Welcome</h1>
-        <p className="mt-1 mb-5 text-center text-base text-muted">Google keeps your bills safe if you change phones.</p>
+        <h1 className="text-center text-3xl">{t("Welcome")}</h1>
+        <p className="mt-1 mb-5 text-center text-base text-muted">{t("Google keeps your bills safe if you change phones.")}</p>
 
         {error && <Notice tone="bad" role="alert" className="mb-4">{error}</Notice>}
 
         <LoadingButton fullWidth size="lg" variant="outline" onClick={handleGoogleLogin} icon={<GoogleIcon />}>
-          Continue with Google
+          {t("Continue with Google")}
         </LoadingButton>
 
-        <p className="my-5 flex items-center gap-3 text-base text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or just use your name</p>
+        <p className="my-5 flex items-center gap-3 text-base text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">{t("or just use your name")}</p>
 
         <form onSubmit={(e) => { e.preventDefault(); handleContinue(); }}>
-          <label htmlFor="fullName" className="mb-1.5 block text-base font-bold">Your name</label>
-          <input id="fullName" type="text" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Type your name" className="field" />
-          <LoadingButton type="submit" fullWidth size="lg" className="mt-4" loading={submitting} loadingText="Signing in...">
-            Continue
+          <label htmlFor="fullName" className="mb-1.5 block text-base font-bold">{t("Your name")}</label>
+          <input id="fullName" type="text" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder={t("Type your name")} className="field" />
+          <LoadingButton type="submit" fullWidth size="lg" className="mt-4" loading={submitting} loadingText={t("Signing in...")}>
+            {t("Continue")}
           </LoadingButton>
         </form>
       </div>
 
       <p className="mt-6 max-w-md text-center text-sm text-muted">
-        We only use your name and email to run your splits.{' '}
-        <Link to="/contact" className="inline-block py-3 font-bold text-leaf-dark underline underline-offset-4">Questions? Contact us</Link>
+        {t("We only use your name and email to run your bills.")}<br />
+        <Link to="/privacy" className="inline-block py-3 font-bold text-leaf-dark underline underline-offset-4">{t("Privacy")}</Link>{' · '}
+        <Link to="/terms" className="inline-block py-3 font-bold text-leaf-dark underline underline-offset-4">{t("Rules")}</Link>{' · '}
+        <Link to="/contact" className="inline-block py-3 font-bold text-leaf-dark underline underline-offset-4">{t("Questions? Contact us")}</Link>
       </p>
     </main>
   );

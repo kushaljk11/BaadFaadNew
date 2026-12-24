@@ -47,9 +47,26 @@ export const splitCreateBody = z.object({ contributions: z.array(contribution).m
 export const splitUpdateBody = z.object({ receiptId: uuid.optional(), totalAmount: nonNegativeMoney.optional(), splitType: z.enum(['equal', 'percentage', 'custom', 'item_based']).optional(), breakdown: z.array(splitEntry).max(100).optional(), status: z.enum(['pending', 'calculated', 'finalized', 'cancelled']).optional(), notes: z.string().max(2000).optional(), sessionId: uuid.optional() });
 export const participantPaymentBody = z.object({ amountPaid: nonNegativeMoney.optional(), paymentStatus: z.enum(['unpaid', 'partial', 'paid']).optional(), enforceHighestPayer: z.boolean().optional() }).refine((body) => body.amountPaid !== undefined || body.paymentStatus !== undefined, 'Payment amount or status is required');
 
+const personName = shortText(100);
+const payMethod = z.enum(['CASH', 'ESEWA', 'KHALTI', 'BANK', 'MANUAL']).default('CASH');
+const payNote = z.string().trim().max(200).default('');
+export const groupBillBody = z.object({
+  name: shortText(100), amount: nonNegativeMoney, payerId: uuid, repeat: z.enum(['NEVER', 'WEEKLY', 'MONTHLY']).default('NEVER'),
+  people: z.array(z.object({ id: uuid.optional(), name: personName.optional(), amount: nonNegativeMoney.optional() }).refine((row) => row.id || row.name, 'A name is required')).min(1).max(100),
+});
+export const groupPaymentBody = z.object({ from: uuid, to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
+export const groupClaimBody = z.object({ to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
+export const groupClaimParams = z.object({ groupId: uuid, id: uuid, decision: z.enum(['confirm', 'reject', 'cancel']) });
+export const groupItemParams = z.object({ groupId: uuid, id: uuid });
+export const paymentProfileBody = z.object({
+  method: z.enum(['ESEWA', 'KHALTI', 'BANK']), accountName: z.string().trim().max(100).default(''),
+  accountId: z.string().trim().max(60).default(''), qrText: z.string().trim().max(1500).default(''),
+}).refine((body) => body.accountId || body.qrText, 'Add a number or a QR');
+
 export const paymentInitiateBody = z.object({ amount: positiveMoney, productId: shortText(200), paymentGateway: z.enum(['esewa', 'khalti']), customerPhone: z.string().trim().max(30).optional(), productName: z.string().trim().max(200).optional(), splitId: uuid.optional() });
 export const paymentStatusBody = z.object({ product_id: shortText(200), pidx: z.string().trim().max(300).nullish() });
-export const nudgeSendBody = z.object({ splitParticipantId: uuid, currency: z.string().trim().max(3).optional(), dueDate: z.string().trim().max(100).optional() });
+export const nudgeSendBody = z.object({ splitParticipantId: uuid.optional(), groupId: uuid.optional(), personId: uuid.optional(), currency: z.string().trim().max(3).optional(), dueDate: z.string().trim().max(100).optional() })
+  .refine((body) => body.splitParticipantId || (body.groupId && body.personId), 'Choose who to remind');
 export const summaryBody = z.object({ splitId: uuid });
 export const nudgeStatusBody = z.object({ status: z.enum(['pending', 'sent', 'failed', 'acknowledged']) });
 export const mailBody = z.object({ subject: z.string().max(200).optional(), text: z.string().trim().min(1).max(10000) });

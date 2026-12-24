@@ -26,6 +26,7 @@ import LoadingButton from "../../components/common/LoadingButton";
 import PersonToggle from "../../components/common/PersonToggle";
 import { ActionBar, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
 import { queryParam, buildPath } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 const stepButton = "flex h-13 w-13 shrink-0 items-center justify-center rounded-[0.875rem] border-2 border-line text-lg text-leaf hover:border-leaf disabled:opacity-40";
 
@@ -147,15 +148,18 @@ export default function ScanBill() {
             return { id: String(id), name };
           });
           let people = normalized;
+          // Any member can add a bill to a group; the one who did fills it in.
+          let ownerId = String(grp.createdBy?._id || grp.createdBy || "");
           try {
             // The split also lists friends without an account.
-            const rows = (await api.get(`/splits/${splitId}`)).data?.split?.breakdown || [];
+            const split = (await api.get(`/splits/${splitId}`)).data?.split;
+            ownerId = String(split?.createdBy || ownerId);
+            const rows = split?.breakdown || [];
             if (rows.length) people = rows.map((b) => ({ id: String(b.user?._id || b.participant?._id || b._id), name: b.name || "Participant" }));
           } catch { /* members are enough */ }
           setParticipantsList(people);
           const currentUserId = String(user?._id || user?.id || "");
-          const creatorId = String(grp.createdBy?._id || grp.createdBy || "");
-          setIsHost(creatorId === currentUserId);
+          setIsHost(ownerId === currentUserId);
         } catch (err) {
           console.error("Failed to load group for ScanBill:", err);
           setIsHost(false);
@@ -240,23 +244,23 @@ export default function ScanBill() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setError("Please choose a picture of the bill");
+      setError(t("Please choose a picture of the bill"));
       return;
     }
 
     setError("");
     setIsProcessing(true);
-    setProcessingStage("Getting the picture ready...");
+    setProcessingStage(t("Getting the picture ready..."));
 
     try {
       const uploadFile = await compressImageForUpload(file);
       const image = await toBase64(uploadFile);
 
-      setProcessingStage("Reading your bill...");
+      setProcessingStage(t("Reading your bill..."));
       const response = await api.post("/bills/parse", { image }, { timeout: 60000 });
       const parsed = response.data || {};
 
-      setProcessingStage("Almost done...");
+      setProcessingStage(t("Almost done..."));
 
       const parsedItems = Array.isArray(parsed.items)
         ? parsed.items.map((item) => {
@@ -291,8 +295,8 @@ export default function ScanBill() {
     } catch (err) {
       console.error("OCR parse failed:", err);
       setError(
-        err.response?.data?.message ||
-        "We could not read that picture. Try a clearer one, or type the bill below."
+        t(err.response?.data?.message) ||
+        t("We could not read that picture. Try a clearer one, or type the bill below.")
       );
     } finally {
       setIsProcessing(false);
@@ -307,11 +311,11 @@ export default function ScanBill() {
     const priceNum = parseFloat(itemPrice);
 
     if (!trimmed) {
-      setError("Type what it was first");
+      setError(t("Type what it was first"));
       return;
     }
     if (isNaN(priceNum) || priceNum <= 0) {
-      setError("Type the price first");
+      setError(t("Type the price first"));
       return;
     }
 
@@ -394,7 +398,7 @@ export default function ScanBill() {
 
   const handleContinue = async () => {
     if (!hasItems) {
-      setError("Add something to the bill first");
+      setError(t("Add something to the bill first"));
       return;
     }
 
@@ -451,7 +455,7 @@ export default function ScanBill() {
         );
       }
     } catch (err) {
-      setError(err.response?.data?.message || "We could not save the bill. Please try again.");
+      setError(t(err.response?.data?.message) || t("We could not save the bill. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -460,14 +464,14 @@ export default function ScanBill() {
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={3} />
-      <PageTitle title="Add the bill">
+      <PageTitle title={t("Add the bill")}>
         {isHost
-          ? "Take a photo and we will read it for you. Or type it yourself."
-          : "Your friend is adding the bill. This page moves on by itself."}
+          ? t("Take a photo and we will read it for you. Or type it yourself.")
+          : t("Your friend is adding the bill. This page moves on by itself.")}
       </PageTitle>
 
       {isHost && (
-        <section aria-label="Read the bill from a photo">
+        <section aria-label={t("Read the bill from a photo")}>
           <input id="fileUpload" ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileUpload} />
           <input id="cameraUpload" ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
 
@@ -475,17 +479,17 @@ export default function ScanBill() {
             <div role="status" className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-3xl bg-leaf p-6 text-center text-white">
               <FaSpinner className="animate-spin text-4xl" aria-hidden="true" />
               <p className="font-display text-2xl font-bold">{processingStage}</p>
-              <p className="text-base">This can take up to a minute.</p>
+              <p className="text-base">{t("This can take up to a minute.")}</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <button type="button" onClick={() => cameraInputRef.current?.click()} className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-leaf p-4 text-center text-lg font-bold text-white hover:bg-leaf-dark">
                 <FaCamera className="text-3xl" aria-hidden="true" />
-                Take a photo
+                {t("Take a photo")}
               </button>
               <button type="button" onClick={() => fileInputRef.current?.click()} className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-line bg-white p-4 text-center text-lg font-bold hover:border-leaf">
                 <FaImages className="text-3xl text-leaf" aria-hidden="true" />
-                Pick a picture
+                {t("Pick a picture")}
               </button>
             </div>
           )}
@@ -496,11 +500,11 @@ export default function ScanBill() {
 
       {/* The bill itself, drawn as the paper slip people know */}
       {hasItems && (
-        <section aria-label="Your bill" className="torn rounded-t-3xl bg-white px-4 pt-5 sm:px-6">
+        <section aria-label={t("Your bill")} className="torn rounded-t-3xl bg-white px-4 pt-5 sm:px-6">
           <h2 className="text-center text-2xl wrap-break-word">
-            {scannedData?.items.length ? scannedData.restaurant : "Your bill"}
+            {scannedData?.items.length ? scannedData.restaurant : t("Your bill")}
           </h2>
-          {isHost && <p className="text-center text-sm text-muted">Check that it matches the paper.</p>}
+          {isHost && <p className="text-center text-sm text-muted">{t("Check that it matches the paper.")}</p>}
           <ul className="mt-3 divide-y divide-dashed divide-line border-y border-dashed border-line">
             {(scannedData?.items || []).map((item, idx) => (
               <BillItemRow
@@ -529,7 +533,7 @@ export default function ScanBill() {
                   <button
                     type="button"
                     onClick={() => updateScanned({ ...scannedData, total: Math.round(scannedItemsSum * 100) / 100 })}
-                    aria-label={`Remove ${adjustment.name}`}
+                    aria-label={t("Remove {0}", [adjustment.name])}
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-chilli-soft hover:text-chilli"
                   >
                     <FaTrash aria-hidden="true" />
@@ -539,7 +543,7 @@ export default function ScanBill() {
             )}
           </ul>
           <p className="flex items-center justify-between gap-3 pt-3 font-display text-2xl font-bold">
-            <span>Total</span>
+            <span>{t("Total")}</span>
             <span>{formatNPR(billTotal)}</span>
           </p>
         </section>
@@ -547,26 +551,26 @@ export default function ScanBill() {
 
       {isHost && (
         <section className="card">
-          <h2 className="text-xl">{hasItems ? "Is something missing?" : "Or type what you bought"}</h2>
+          <h2 className="text-xl">{hasItems ? t("Is something missing?") : t("Or type what you bought")}</h2>
           <form
             className="mt-4 space-y-5"
             onSubmit={(e) => { e.preventDefault(); handleAddManualItem(); }}
           >
             <div>
-              <label htmlFor="manualItemName" className="mb-1.5 block text-base font-bold">What was it?</label>
-              <input id="manualItemName" type="text" value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Momo" className="field" />
+              <label htmlFor="manualItemName" className="mb-1.5 block text-base font-bold">{t("What was it?")}</label>
+              <input id="manualItemName" type="text" value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder={t("Momo")} className="field" />
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">
-              <MoneyInput label="Price of one" value={itemPrice} onChange={setItemPrice} placeholder="0" />
+              <MoneyInput label={t("Price of one")} value={itemPrice} onChange={setItemPrice} placeholder="0" />
               <div>
-                <label htmlFor="manualItemQuantity" className="mb-1.5 block text-base font-bold">How many?</label>
+                <label htmlFor="manualItemQuantity" className="mb-1.5 block text-base font-bold">{t("How many?")}</label>
                 <div className="flex gap-2">
-                  <button type="button" aria-label="One less" disabled={quantity <= 1} onClick={() => setItemQuantity(String(quantity - 1))} className={stepButton}>
+                  <button type="button" aria-label={t("One less")} disabled={quantity <= 1} onClick={() => setItemQuantity(String(quantity - 1))} className={stepButton}>
                     <FaMinus aria-hidden="true" />
                   </button>
                   <input id="manualItemQuantity" type="text" inputMode="numeric" value={itemQuantity} onChange={(e) => setItemQuantity(e.target.value.replace(/\D/g, "").slice(0, 3))} onBlur={() => setItemQuantity(String(quantity))} className="field min-w-0 text-center font-bold!" />
-                  <button type="button" aria-label="One more" onClick={() => setItemQuantity(String(quantity + 1))} className={stepButton}>
+                  <button type="button" aria-label={t("One more")} onClick={() => setItemQuantity(String(quantity + 1))} className={stepButton}>
                     <FaPlus aria-hidden="true" />
                   </button>
                 </div>
@@ -575,8 +579,8 @@ export default function ScanBill() {
 
             {_participantsList.length > 1 && (
               <div role="group" aria-labelledby="who-had-it">
-                <p id="who-had-it" className="text-base font-bold">Who had it?</p>
-                <p className="mb-2 text-sm text-muted">Tap names. If you tap nobody, everyone shares it.</p>
+                <p id="who-had-it" className="text-base font-bold">{t("Who had it?")}</p>
+                <p className="mb-2 text-sm text-muted">{t("Tap names. If you tap nobody, everyone shares it.")}</p>
                 <div className="flex flex-wrap gap-2">
                   {_participantsList.map((p) => (
                     <PersonToggle
@@ -591,7 +595,7 @@ export default function ScanBill() {
             )}
 
             <LoadingButton type="submit" fullWidth variant={hasItems ? "outline" : "secondary"} icon={<FaPlus aria-hidden="true" />}>
-              Add to the bill
+              {t("Add to the bill")}
             </LoadingButton>
           </form>
         </section>
@@ -599,9 +603,9 @@ export default function ScanBill() {
 
       {isHost ? (
         hasItems && (
-          <ActionBar note={<p className="leading-tight"><span className="block text-sm text-muted">Total</span><span className="font-display text-xl font-bold">{formatNPR(billTotal)}</span></p>}>
-            <LoadingButton fullWidth size="lg" loading={saving} loadingText="Saving..." onClick={handleContinue}>
-              Next: share it
+          <ActionBar note={<p className="leading-tight"><span className="block text-sm text-muted">{t("Total")}</span><span className="font-display text-xl font-bold">{formatNPR(billTotal)}</span></p>}>
+            <LoadingButton fullWidth size="lg" loading={saving} loadingText={t("Saving...")} onClick={handleContinue}>
+              {t("Next: share it")}
             </LoadingButton>
           </ActionBar>
         )
@@ -610,7 +614,7 @@ export default function ScanBill() {
           <ActionBar>
             <p role="status" className="flex min-h-13 items-center justify-center gap-3 text-center text-base font-bold">
               <FaSpinner className="shrink-0 animate-spin text-leaf" aria-hidden="true" />
-              Only your friend can add items. Please wait.
+              {t("Only your friend can add items. Please wait.")}
             </p>
           </ActionBar>
         )

@@ -11,6 +11,7 @@
 import { useEffect, useRef } from "react";
 import { FaCheck, FaTimes, FaExclamationTriangle, FaInfoCircle } from "react-icons/fa";
 import { getInitials } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 const FACE_COLORS = [
   "bg-[#bff3d9] text-[#064a31]",
@@ -75,7 +76,7 @@ const STEPS = ["Name", "Friends", "Bill", "Share", "Pay"];
 /** Shows where you are while splitting one bill. `step` counts from 1. */
 export function FlowSteps({ step }) {
   return (
-    <ol aria-label="Steps to split a bill" className="flex gap-1.5">
+    <ol aria-label={t("Steps to split a bill")} className="flex gap-1.5">
       {STEPS.map((label, i) => {
         const done = i + 1 < step;
         const now = i + 1 === step;
@@ -83,8 +84,8 @@ export function FlowSteps({ step }) {
           <li key={label} aria-current={now ? "step" : undefined} className="flex-1">
             <span className={`block h-2 rounded-full ${done || now ? "bg-leaf" : "bg-line"}`} />
             <span className={`mt-1 flex items-center justify-center gap-1 text-xs ${now ? "font-bold text-leaf-dark" : "font-medium text-muted"}`}>
-              {done && <FaCheck className="text-[0.625rem]" aria-label="Done" />}
-              {label}
+              {done && <FaCheck className="text-[0.625rem]" aria-label={t("Done")} />}
+              {t(label)}
             </span>
           </li>
         );
@@ -128,8 +129,8 @@ export function Choice({ icon: Icon, title, hint, selected, className = "", chil
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-base font-bold leading-snug text-ink">{title}</span>
-        {hint && <span className="block text-sm leading-snug text-muted">{hint}</span>}
+        <span className="block text-base font-bold leading-snug text-ink">{t(title)}</span>
+        {hint && <span className="block text-sm leading-snug text-muted">{t(hint)}</span>}
       </span>
       <span
         aria-hidden="true"
@@ -183,7 +184,7 @@ export function Dialog({ title, onClose, children }) {
       <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-2xl">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-page text-ink hover:bg-line">
+          <button type="button" onClick={onClose} aria-label={t("Close")} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-page text-ink hover:bg-line">
             <FaTimes aria-hidden="true" />
           </button>
         </div>

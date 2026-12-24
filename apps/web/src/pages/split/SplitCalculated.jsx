@@ -21,6 +21,7 @@ import LoadingButton from "../../components/common/LoadingButton";
 import TransferList from "../../components/split/TransferList";
 import { listNames } from "../../utills/balance";
 import { buildPath, queryParam } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 const WALLETS = [
   { id: "esewa", name: "eSewa", logo: esewaLogo },
@@ -41,8 +42,6 @@ export default function SplitCalculated() {
   const [finishing, setFinishing] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
 
-  const [split, setSplit] = useState(null);
-
   // Table Timer state
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [timerRunning, setTimerRunning] = useState(false);
@@ -51,6 +50,9 @@ export default function SplitCalculated() {
   const sessionId = queryParam(searchParams, "sessionId");
   const type = searchParams.get("type");
   const groupId = queryParam(searchParams, "groupId");
+  const [split, setSplit] = useState(null);
+  // Friends settle on the group page, where all of their bills are added up.
+  const homeGroupId = groupId || split?.groupId || null;
 
   const fetchSplit = useCallback(async () => {
     try {
@@ -67,7 +69,7 @@ export default function SplitCalculated() {
         }
       }
     } catch {
-      toast.error("We could not load this bill", { id: "load-split" });
+      toast.error(t("We could not load this bill"), { id: "load-split" });
     }
   }, [splitId]);
 
@@ -111,11 +113,11 @@ export default function SplitCalculated() {
   };
 
   const getTimerMessage = (secs) => {
-    if (secs < 30) return "Lightning fast! Faster than opening a calculator.";
-    if (secs < 60) return "Under a minute! No awkward silence at the table.";
-    if (secs < 120) return "Quick work! Manual math would've taken 5x longer.";
-    if (secs < 300) return "Still faster than arguing over who had what!";
-    return "Worth the wait — no friendships harmed!";
+    if (secs < 30) return t("Lightning fast! Faster than opening a calculator.");
+    if (secs < 60) return t("Under a minute! No awkward silence at the table.");
+    if (secs < 120) return t("Quick work! Manual math would've taken 5x longer.");
+    if (secs < 300) return t("Still faster than arguing over who had what!");
+    return t("Worth the wait — no friendships harmed!");
   };
 
   const normalizeId = (v) => {
@@ -182,7 +184,7 @@ export default function SplitCalculated() {
       await api.put(`/splits/${splitId}`, { notes: next.join(", ") });
     } catch {
       setSelectedTags(before);
-      toast.error("Could not save the label");
+      toast.error(t("Could not save the label"));
     }
   };
 
@@ -207,16 +209,15 @@ export default function SplitCalculated() {
     setFinishing(true);
     try {
       await api.post(`/splits/${split._id}/finalize`);
-      toast.success("Bill finished");
+      toast.success(t("Bill finished"));
 
-      // Host with a group → navigate to group settlement page
-      if (isHost && type === "group" && groupId) {
-        navigate(`/group/${groupId}/settlement`);
+      if (homeGroupId) {
+        navigate(`/group/${homeGroupId}/settlement`);
       } else {
         navigate("/dashboard");
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Could not finish the bill. Please try again.");
+      toast.error(t(err?.response?.data?.message) || t("Could not finish the bill. Please try again."));
     } finally {
       setFinishing(false);
     }
@@ -224,17 +225,17 @@ export default function SplitCalculated() {
 
   const handleProceedToPay = () => {
     if (myNet < 0 && myDue <= 0) {
-      toast.success("You've paid back everything you owe. Nothing left to pay!");
+      toast.success(t("You've paid back everything you owe. Nothing left to pay!"));
       return;
     }
     if (myNet >= 0) {
-      toast.success(myNet === 0 ? "You are all settled up! Nothing to pay." : `You should receive ${formatNPR(myReceivable)}, no payment required.`);
+      toast.success(myNet === 0 ? t("You are all settled up! Nothing to pay.") : t("You should receive {0}, no payment required.", [formatNPR(myReceivable)]));
       return;
     }
 
     const payable = myDue;
     if (!payable || payable <= 0) {
-      toast.error("No payable balance due found");
+      toast.error(t("No payable balance due found"));
       return;
     }
 
@@ -270,14 +271,14 @@ export default function SplitCalculated() {
 
       {split.settlementError ? (
         <>
-          <PageTitle title="Who pays who" />
-          <Notice tone="warn" role="alert">{split.settlementError}. The person who made this bill needs to fix it.</Notice>
+          <PageTitle title={t("Who pays who")} />
+          <Notice tone="warn" role="alert">{t("{0}. The person who made this bill needs to fix it.", [t(split.settlementError)])}</Notice>
         </>
       ) : (
         <>
           <section className={`rounded-3xl p-6 text-center text-white ${myDue > 0 ? "bg-chilli" : "bg-leaf"}`}>
             <h1 className="text-2xl">
-              {myDue > 0 ? `You pay ${owedTo || "your friends"}` : stillToGet > 0 ? "You will get back" : "You are all done"}
+              {myDue > 0 ? t("You pay {0}", [owedTo || t("your friends")]) : stillToGet > 0 ? t("You will get back") : t("You are all done")}
             </h1>
             {myDue > 0 || stillToGet > 0 ? (
               <p className="mt-1 font-display text-5xl font-bold wrap-break-word"><CountUp value={myDue > 0 ? myDue : stillToGet} /></p>
@@ -286,14 +287,18 @@ export default function SplitCalculated() {
             )}
             {myEntry && (
               <p className="mt-2 text-base">
-                Your share is {formatNPR(myShare)}. {myPaid > 0 ? `You paid ${formatNPR(myPaid)} at the shop.` : "You paid nothing at the shop."}
+                {t("Your share is {0}. {1}", [formatNPR(myShare), myPaid > 0 ? t("You paid {0} at the shop.", [formatNPR(myPaid)]) : t("You paid nothing at the shop.")])}
               </p>
             )}
           </section>
 
-          {myDue > 0 && (
+          {homeGroupId && settlements.length > 0 && (
+            <LoadingButton fullWidth variant="outline" onClick={() => navigate(`/group/${homeGroupId}/settlement`)}>{t("See all bills and payments")}</LoadingButton>
+          )}
+
+          {myDue > 0 && !homeGroupId && (
             <section className="card">
-              <h2 className="text-xl">How do you want to pay?</h2>
+              <h2 className="text-xl">{t("How do you want to pay?")}</h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {WALLETS.map((w) => (
                   <Choice key={w.id} title={w.name} selected={selectedPayment === w.id} onClick={() => setSelectedPayment(w.id)}>
@@ -301,14 +306,14 @@ export default function SplitCalculated() {
                   </Choice>
                 ))}
               </div>
-              <p className="mt-3 text-sm text-muted">Paid in cash? Tell {owedTo || "your friend"}, and they can mark it as paid.</p>
+              <p className="mt-3 text-sm text-muted">{t("Paid in cash? Tell {0}, and they can mark it as paid.", [owedTo || t("your friend")])}</p>
             </section>
           )}
 
           <section aria-labelledby="who">
-            <h2 id="who" className="mb-3 text-2xl">Who pays who</h2>
+            <h2 id="who" className="mb-3 text-2xl">{t("Who pays who")}</h2>
             {settlements.length === 0 ? (
-              <div className="card text-center text-base">Everyone paid their own part. Nobody owes anything.</div>
+              <div className="card text-center text-base">{t("Everyone paid their own part. Nobody owes anything.")}</div>
             ) : (
               <TransferList transfers={settlements} myRowId={myRowId} />
             )}
@@ -318,11 +323,11 @@ export default function SplitCalculated() {
 
       <details className="card group">
         <summary className="flex min-h-12 items-center justify-between gap-3 text-lg font-bold">
-          See the details
+          {t("See the details")}
           <FaChevronDown className="shrink-0 text-leaf transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
         <div className="mt-4 space-y-6 border-t border-line pt-4">
-          <p className="flex justify-between gap-3 text-lg font-bold"><span>The whole bill</span><span>{formatNPR(totalAmount)}</span></p>
+          <p className="flex justify-between gap-3 text-lg font-bold"><span>{t("The whole bill")}</span><span>{formatNPR(totalAmount)}</span></p>
 
           <ul className="divide-y divide-line">
             {participants.map((p, i) => (
@@ -330,7 +335,7 @@ export default function SplitCalculated() {
                 <Face name={p.name} />
                 <span className="min-w-0 flex-1 basis-32">
                   <span className="block text-base font-bold wrap-break-word">{p.name}</span>
-                  <span className="block text-sm text-muted">Share {formatNPR(p.share)}, paid {formatNPR(p.amountPaid)} at the shop</span>
+                  <span className="block text-sm text-muted">{t("Share {0}, paid {1} at the shop", [formatNPR(p.share), formatNPR(p.amountPaid)])}</span>
                 </span>
                 <StatusBadge status={p.balanceDue > 0 ? p.paymentStatus : "settled"} />
               </li>
@@ -345,8 +350,8 @@ export default function SplitCalculated() {
             className="flex min-h-14 w-full items-center justify-between gap-4 text-left"
           >
             <span>
-              <span className="block text-base font-bold">Show round numbers</span>
-              <span className="block text-sm text-muted">Shows shares to the nearest रु 10. What people pay stays exact.</span>
+              <span className="block text-base font-bold">{t("Show round numbers")}</span>
+              <span className="block text-sm text-muted">{t("Shows shares to the nearest रु 10. What people pay stays exact.")}</span>
             </span>
             <span aria-hidden="true" className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${cleanRoundMode ? "bg-leaf" : "bg-[#8fa59b]"}`}>
               <span className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-[left] ${cleanRoundMode ? "left-7" : "left-1"}`} />
@@ -356,7 +361,7 @@ export default function SplitCalculated() {
           {bigSpenderName && (
             <p className="flex items-center gap-3 rounded-2xl bg-marigold-soft p-4 text-base">
               <FaTrophy className="shrink-0 text-2xl text-[#8a5c00]" aria-hidden="true" />
-              <span><strong>Big spender:</strong> {bigSpenderName} paid {formatNPR(bigSpenderPaid)}.</span>
+              <span>{t("{0} paid the most: {1}.", [<strong>{bigSpenderName}</strong>, formatNPR(bigSpenderPaid)])}</span>
             </p>
           )}
 
@@ -369,7 +374,7 @@ export default function SplitCalculated() {
 
           {isHost && (
             <div>
-              <h3 className="text-lg">What was this for?</h3>
+              <h3 className="text-lg">{t("What was this for?")}</h3>
               <div className="mt-2 flex flex-wrap gap-2">
                 {tags.map((tag) => (
                   <button
@@ -379,19 +384,19 @@ export default function SplitCalculated() {
                     onClick={() => handleToggleTag(tag)}
                     className={`min-h-12 rounded-full border-2 px-4 text-base font-medium ${selectedTags.includes(tag) ? "border-leaf bg-mint-soft font-bold" : "border-line"}`}
                   >
-                    {tag}
+                    {t(tag)}
                   </button>
                 ))}
                 {!showAddTag && (
                   <button type="button" onClick={() => setShowAddTag(true)} className="min-h-12 rounded-full px-4 text-base font-bold text-leaf-dark underline underline-offset-4">
-                    Add another
+                    {t("Add another")}
                   </button>
                 )}
               </div>
               {showAddTag && (
                 <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); handleAddNewTag(); }}>
-                  <input type="text" aria-label="New label" value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder="Birthday" className="field min-w-0" autoFocus />
-                  <LoadingButton type="submit" variant="secondary">Add</LoadingButton>
+                  <input type="text" aria-label={t("New label")} value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t("Birthday")} className="field min-w-0" autoFocus />
+                  <LoadingButton type="submit" variant="secondary">{t("Add")}</LoadingButton>
                 </form>
               )}
             </div>
@@ -402,31 +407,33 @@ export default function SplitCalculated() {
       {isHost && split.status !== "finalized" && (
         <div className={myDue > 0 ? "card" : "text-center"}>
           {myDue > 0 && (
-            <LoadingButton fullWidth variant="outline" loading={finishing} onClick={() => setConfirmFinish(true)}>Finish this bill</LoadingButton>
+            <LoadingButton fullWidth variant="outline" loading={finishing} onClick={() => setConfirmFinish(true)}>{t("Finish this bill")}</LoadingButton>
           )}
-          <p className="mt-2 text-sm text-muted">Finishing locks the bill so it cannot be changed. You can still mark people as paid.</p>
+          <p className="mt-2 text-sm text-muted">{t("Finishing locks the bill so it cannot be changed. You can still mark people as paid.")}</p>
         </div>
       )}
 
       {confirmFinish && (
-        <Dialog title="Finish this bill?" onClose={() => setConfirmFinish(false)}>
-          <p className="text-base">After this, nobody can change the bill or the shares. You can still mark people as paid.</p>
+        <Dialog title={t("Finish this bill?")} onClose={() => setConfirmFinish(false)}>
+          <p className="text-base">{t("After this, nobody can change the bill or the shares. You can still mark people as paid.")}</p>
           <div className="mt-5 grid gap-3">
-            <LoadingButton fullWidth size="lg" onClick={() => { setConfirmFinish(false); handleFinish(); }}>Yes, finish it</LoadingButton>
-            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmFinish(false)}>Not yet</LoadingButton>
+            <LoadingButton fullWidth size="lg" onClick={() => { setConfirmFinish(false); handleFinish(); }}>{t("Yes, finish it")}</LoadingButton>
+            <LoadingButton fullWidth variant="outline" onClick={() => setConfirmFinish(false)}>{t("Not yet")}</LoadingButton>
           </div>
         </Dialog>
       )}
 
       <ActionBar>
-        {myDue > 0 && !split.settlementError ? (
+        {myDue > 0 && !split.settlementError && homeGroupId ? (
+          <LoadingButton fullWidth size="lg" onClick={() => navigate(`/group/${homeGroupId}/settlement`)}>{t("Pay {0}", [owedTo || t("your friends")])}</LoadingButton>
+        ) : myDue > 0 && !split.settlementError ? (
           <LoadingButton fullWidth size="lg" onClick={handleProceedToPay}>
-            Pay {formatNPR(myDue)} with {WALLETS.find((w) => w.id === selectedPayment).name}
+            {t("Pay {0} with {1}", [formatNPR(myDue), WALLETS.find((w) => w.id === selectedPayment).name])}
           </LoadingButton>
         ) : isHost && split.status !== "finalized" ? (
-          <LoadingButton fullWidth size="lg" loading={finishing} loadingText="Finishing..." onClick={() => setConfirmFinish(true)}>Finish this bill</LoadingButton>
+          <LoadingButton fullWidth size="lg" loading={finishing} loadingText={t("Finishing...")} onClick={() => setConfirmFinish(true)}>{t("Finish this bill")}</LoadingButton>
         ) : (
-          <LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>
+          <LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>{t("Go to home")}</LoadingButton>
         )}
       </ActionBar>
     </DashboardShell>

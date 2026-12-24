@@ -243,7 +243,7 @@ export default function Story() {
           </div>
           <div className="mt-8 hidden items-center gap-4 lg:flex">
             <Faces names={["Ujwal", "Rojash", "Samana", "Regan"]} />
-            <p className="text-base">Joined by <strong>10k+ groups</strong> this month, across Nepal</p>
+            <p className="text-base">Free, and made <strong>by students in Nepal</strong></p>
           </div>
           <p aria-hidden="true" className="absolute inset-x-0 bottom-4 flex items-center justify-center gap-2 text-sm font-bold lg:bottom-7 lg:justify-start lg:px-6">
             <FaChevronDown className="motion-safe:animate-bounce" /> Scroll and watch the bill arrive

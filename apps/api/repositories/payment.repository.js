@@ -2,6 +2,7 @@ import { getPrisma } from '../config/prisma.js';
 import { fromPaisa, toPaisa } from '../utils/money.js';
 import { loadSplitDto, lockSplit, outstandingDebtsOf } from './split.repository.js';
 import { saveRepaymentStatus } from './settlementPayment.repository.js';
+import { logActivity } from './activity.repository.js';
 
 // How long an unfinished checkout reserves the debt it is paying.
 const CHECKOUT_WINDOW_MS = 10 * 60_000;
@@ -106,7 +107,9 @@ export async function completeGatewayTransaction({ productId, userId, paidAmount
         if (same) same.amountPaisa += left;
         else if (receiver) portions.push({ toParticipantId: receiver, amountPaisa: left });
       }
+      const nameOf = (id) => debtsBefore.breakdown.find((row) => row.id === id)?.name || '';
       for (const portion of portions) {
+        await logActivity(tx, { splitId: transaction.splitId, groupId: debtsBefore.groupId, actorId: userId, type: 'payment', data: { from: nameOf(participant.id), to: nameOf(portion.toParticipantId), amount: amountNumber(portion.amountPaisa), method: transaction.payment_gateway.toUpperCase() } });
         await tx.settlementPayment.create({
           data: {
             splitId: transaction.splitId, fromParticipantId: participant.id, ...portion,

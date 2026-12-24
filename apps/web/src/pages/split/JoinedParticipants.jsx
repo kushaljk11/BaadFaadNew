@@ -19,6 +19,7 @@ import LoadingButton from "../../components/common/LoadingButton";
 import ParticipantEntry from "../../components/common/ParticipantEntry";
 import { realEmail } from "../../utills/email";
 import { queryParam, buildPath } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 export default function SessionLobby() {
   const navigate = useNavigate();
@@ -83,7 +84,7 @@ export default function SessionLobby() {
   const handleParticipantJoined = useCallback(
     (data) => {
       if (data?.newParticipant?.name) {
-        toast.success(`${data.newParticipant.name} joined`);
+        toast.success(t("{0} joined", [data.newParticipant.name]));
       }
       // The broadcast is a flattened summary; refetch the authoritative list.
       fetchLobbyData();
@@ -154,10 +155,10 @@ export default function SessionLobby() {
     setGuestBusy(true);
     try {
       await api.post(`/session/${sessionId}/guests`, { name: newlyAdded.name.trim(), email: newlyAdded.email || "" });
-      toast.success(`${newlyAdded.name.trim()} added`);
+      toast.success(t("{0} added", [newlyAdded.name.trim()]));
       await fetchLobbyData();
     } catch (e) {
-      toast.error(e?.response?.data?.message || "Could not add this friend");
+      toast.error(t(e?.response?.data?.message) || t("Could not add this friend"));
     } finally {
       setGuestBusy(false);
     }
@@ -168,10 +169,10 @@ export default function SessionLobby() {
     setGuestBusy(true);
     try {
       await api.delete(`/session/${sessionId}/guests/${participant.rowId}`);
-      toast.success(`${participant.name} removed`);
+      toast.success(t("{0} removed", [participant.name]));
       await fetchLobbyData();
     } catch (e) {
-      toast.error(e?.response?.data?.message || "Could not remove this friend");
+      toast.error(t(e?.response?.data?.message) || t("Could not remove this friend"));
     } finally {
       setGuestBusy(false);
     }
@@ -186,18 +187,18 @@ export default function SessionLobby() {
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={2} />
-      <PageTitle title="Is everyone here?" aside={<ConnectionPill status={connectionStatus} />}>
-        {session?.name ? `${session.name}. ` : ""}Friends show up here when they join.
+      <PageTitle title={t("Is everyone here?")} aside={<ConnectionPill status={connectionStatus} />}>
+        {session?.name ? `${session.name}. ` : ""}{t("Friends show up here when they join.")}
       </PageTitle>
 
       <section className="card">
         <h2 className="mb-3 text-xl" aria-live="polite">
-          {uniqueParticipants.length === 1 ? "1 person" : `${uniqueParticipants.length} people`}
+          {uniqueParticipants.length === 1 ? t("1 person") : t("{0} people", [uniqueParticipants.length])}
         </h2>
         {loading ? (
           <ParticipantListSkeleton />
         ) : uniqueParticipants.length === 0 ? (
-          <p className="py-6 text-center text-base text-muted">Nobody has joined yet. Show them the QR code.</p>
+          <p className="py-6 text-center text-base text-muted">{t("Nobody has joined yet. Show them the QR code.")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {uniqueParticipants.map((p) => (
@@ -206,9 +207,9 @@ export default function SessionLobby() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-base font-bold leading-snug wrap-break-word">{p.name}</span>
                   <span className="flex gap-2 text-sm text-muted">
-                    {p.isYou && <span>You</span>}
-                    {p.isHost && <span>Made this split</span>}
-                    {p.isGuest && !p.isHost && <span className="wrap-anywhere">{(isCurrentUserHost && p.email) || "Added by the host"}</span>}
+                    {p.isYou && <span>{t("You")}</span>}
+                    {p.isHost && <span>{t("Made this split")}</span>}
+                    {p.isGuest && !p.isHost && <span className="wrap-anywhere">{(isCurrentUserHost && p.email) || t("Added by the host")}</span>}
                   </span>
                 </span>
                 {p.isGuest && canAddGuests ? (
@@ -216,13 +217,13 @@ export default function SessionLobby() {
                     type="button"
                     onClick={() => handleRemoveGuest(p)}
                     disabled={guestBusy}
-                    aria-label={`Remove ${p.name}`}
+                    aria-label={t("Remove {0}", [p.name])}
                     className="min-h-12 rounded-xl px-3 text-base font-bold text-chilli hover:bg-chilli-soft disabled:opacity-50"
                   >
-                    Remove
+                    {t("Remove")}
                   </button>
                 ) : (
-                  <FaCheckCircle className="mr-2 shrink-0 text-2xl text-leaf" aria-label="Joined" />
+                  <FaCheckCircle className="mr-2 shrink-0 text-2xl text-leaf" aria-label={t("Joined")} />
                 )}
               </li>
             ))}
@@ -236,13 +237,13 @@ export default function SessionLobby() {
         icon={<FaQrcode aria-hidden="true" />}
         onClick={() => navigate(buildPath("/split/ready", { splitId, sessionId, type, groupId }))}
       >
-        Show the QR code
+        {t("Show the QR code")}
       </LoadingButton>
 
       {canAddGuests && (
         <section className="card">
-          <h2 className="text-xl">Is someone not here?</h2>
-          <p className="mb-3 text-base text-muted">Add them yourself. You can mark their share as paid later.</p>
+          <h2 className="text-xl">{t("Is someone not here?")}</h2>
+          <p className="mb-3 text-base text-muted">{t("Add them yourself. You can mark their share as paid later.")}</p>
           <ParticipantEntry participants={[]} onChange={handleAddParticipant} disabled={guestBusy} />
         </section>
       )}
@@ -250,12 +251,12 @@ export default function SessionLobby() {
       <ActionBar>
         {isCurrentUserHost ? (
           <LoadingButton fullWidth size="lg" onClick={handleContinue}>
-            Next: add the bill
+            {t("Next: add the bill")}
           </LoadingButton>
         ) : (
           <p role="status" className="flex min-h-13 items-center justify-center gap-3 text-center text-base font-bold">
             <FaSpinner className="shrink-0 animate-spin text-leaf" aria-hidden="true" />
-            Your friend is adding the bill. Please wait.
+            {t("Your friend is adding the bill. Please wait.")}
           </p>
         )}
       </ActionBar>

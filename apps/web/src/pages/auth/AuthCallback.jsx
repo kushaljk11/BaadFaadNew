@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/authState';
 import api from '../../config/config';
 import ResultPage from '../../components/layout/Payment/ResultPage';
+import { t } from '../../utills/i18n';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -97,7 +98,7 @@ const AuthCallback = () => {
   }, [navigate, login]);
 
   return (
-    <ResultPage tone="wait" title="Signing you in...">This only takes a moment.</ResultPage>
+    <ResultPage tone="wait" title={t("Signing you in...")}>{t("This only takes a moment.")}</ResultPage>
   );
 };
 

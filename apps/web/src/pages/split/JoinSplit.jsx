@@ -18,6 +18,7 @@ import api from "../../config/config";
 import toast from "react-hot-toast";
 import { useAuth } from "../../context/authState";
 import { queryParam } from "../../utills/helper";
+import { t } from "../../utills/i18n";
 
 export default function JoinSplit() {
   const navigate = useNavigate();
@@ -69,18 +70,18 @@ export default function JoinSplit() {
     // Validate depending on link type
     if (effectiveTypeLocal === 'group') {
       if (!groupId || !inviteToken) {
-        toast.error('This link does not work. Ask your friend to send it again.');
+        toast.error(t("This link does not work. Ask your friend to send it again."));
         return;
       }
     } else {
       if (!sessionId || !inviteToken) {
-        toast.error('This link does not work. Ask your friend to send it again.');
+        toast.error(t("This link does not work. Ask your friend to send it again."));
         return;
       }
     }
 
     if (!currentUserId) {
-      toast.error("Please sign in to join");
+      toast.error(t("Please sign in to join"));
       try {
         localStorage.setItem('postAuthRedirect', JSON.stringify({ pathname: location.pathname, search: location.search }));
       } catch (e) { console.warn('postAuthRedirect save failed', e); }
@@ -90,7 +91,7 @@ export default function JoinSplit() {
 
     setJoining(true);
     joinAttemptKeyRef.current = joinKey;
-    const toastId = toast.loading("Joining...");
+    const toastId = toast.loading(t("Joining..."));
 
     try {
       const payload = { inviteToken };
@@ -106,19 +107,21 @@ export default function JoinSplit() {
           }
         }
         toast.dismiss(toastId);
-        toast.success('You are in');
+        toast.success(t("You are in"));
+        // An invite to a running group has no single bill to wait for.
+        if (!splitId) { navigate(`/group/${groupId}/settlement`, { replace: true }); return; }
         navigate(`/split/joined?splitId=${splitId}&groupId=${groupId}&type=group${sessionId ? `&sessionId=${sessionId}` : ''}`);
       } else if (sessionId) {
         await api.post(`/session/join/${sessionId}`, payload);
         toast.dismiss(toastId);
-        toast.success("You are in");
+        toast.success(t("You are in"));
         navigate(`/split/joined?splitId=${splitId}&sessionId=${sessionId}&type=${type || 'session'}`);
       }
     } catch (err) {
       console.error("Failed to join session:", err);
       joinAttemptKeyRef.current = "";
       toast.dismiss(toastId);
-      toast.error(err.response?.data?.message || "Could not join. Please try again.");
+      toast.error(t(err.response?.data?.message) || t("Could not join. Please try again."));
     } finally {
       setJoining(false);
     }
@@ -136,7 +139,7 @@ export default function JoinSplit() {
       <DashboardShell hideBottomNav>
         <div role="status" className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
           <FaSpinner className="animate-spin text-5xl text-leaf" aria-hidden="true" />
-          <p className="font-display text-2xl font-bold">Taking you in...</p>
+          <p className="font-display text-2xl font-bold">{t("Taking you in...")}</p>
         </div>
       </DashboardShell>
     );
@@ -154,9 +157,9 @@ export default function JoinSplit() {
 
   const joinAsGuest = async (e) => {
     e.preventDefault();
-    if (!guestName.trim()) return toast.error('Please type your name');
+    if (!guestName.trim()) return toast.error(t("Please type your name"));
     setJoining(true);
-    const tId = toast.loading('Joining...');
+    const tId = toast.loading(t("Joining..."));
     try {
       const authResponse = await api.post('/auth/continue', { fullName: guestName.trim() });
       const guestUser = authResponse.data?.user;
@@ -164,10 +167,10 @@ export default function JoinSplit() {
       if (!guestUser || !guestToken) throw new Error('Guest authentication failed');
       login(guestUser, guestToken);
       await api.post(`/session/join/${sessionId}`, { inviteToken });
-      toast.dismiss(tId); toast.success('You are in');
+      toast.dismiss(tId); toast.success(t("You are in"));
       navigate(`/split/joined?splitId=${splitId}&sessionId=${sessionId}&type=${type || 'session'}`);
     } catch (err) {
-      toast.dismiss(tId); toast.error(err.response?.data?.message || 'Could not join. Please try again.');
+      toast.dismiss(tId); toast.error(t(err.response?.data?.message) || t("Could not join. Please try again."));
     } finally { setJoining(false); }
   };
 
@@ -176,35 +179,35 @@ export default function JoinSplit() {
     if (effectiveType === 'session') {
       return (
         <DashboardShell hideBottomNav>
-          <PageTitle title="Your friend invited you">Type your name to join the bill. You do not need an account.</PageTitle>
+          <PageTitle title={t("Your friend invited you")}>{t("Type your name to join the bill. You do not need an account.")}</PageTitle>
           <form onSubmit={joinAsGuest} className="card space-y-4">
             <div>
-              <label htmlFor="guestName" className="mb-2 block text-lg font-bold">Your name</label>
-              <input id="guestName" autoComplete="given-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} className="field" placeholder="Type your name" />
+              <label htmlFor="guestName" className="mb-2 block text-lg font-bold">{t("Your name")}</label>
+              <input id="guestName" autoComplete="given-name" value={guestName} onChange={(e) => setGuestName(e.target.value)} className="field" placeholder={t("Type your name")} />
             </div>
-            <LoadingButton type="submit" fullWidth size="lg">Join</LoadingButton>
+            <LoadingButton type="submit" fullWidth size="lg">{t("Join")}</LoadingButton>
           </form>
-          <LoadingButton fullWidth variant="ghost" onClick={goToLogin}>I have an account. Sign in</LoadingButton>
+          <LoadingButton fullWidth variant="ghost" onClick={goToLogin}>{t("I have an account. Sign in")}</LoadingButton>
         </DashboardShell>
       );
     }
 
     return (
       <DashboardShell hideBottomNav>
-        <PageTitle title="Sign in to join this group">Groups are saved to your account, so you need to sign in first.</PageTitle>
-        <LoadingButton fullWidth size="lg" onClick={goToLogin}>Sign in</LoadingButton>
+        <PageTitle title={t("Sign in to join this group")}>{t("Groups are saved to your account, so you need to sign in first.")}</PageTitle>
+        <LoadingButton fullWidth size="lg" onClick={goToLogin}>{t("Sign in")}</LoadingButton>
       </DashboardShell>
     );
   }
 
   return (
     <DashboardShell backTo="/dashboard">
-      <PageTitle title={effectiveType === 'group' ? 'Join this group' : 'Join this bill'}>You will join with this name.</PageTitle>
+      <PageTitle title={effectiveType === 'group' ? t("Join this group") : t("Join this bill")}>{t("You will join with this name.")}</PageTitle>
       <div className="card flex items-center gap-4">
         <Face name={user?.name || "You"} size="lg" />
-        <p className="min-w-0 text-xl font-bold wrap-break-word">{user?.name || "You"}</p>
+        <p className="min-w-0 text-xl font-bold wrap-break-word">{user?.name || t("You")}</p>
       </div>
-      <LoadingButton fullWidth size="lg" onClick={handleJoin}>Join</LoadingButton>
+      <LoadingButton fullWidth size="lg" onClick={handleJoin}>{t("Join")}</LoadingButton>
     </DashboardShell>
   );
 }

@@ -1,6 +1,7 @@
 import { getPrisma } from '../config/prisma.js';
 import { fromPaisa, toPaisa } from '../utils/money.js';
 import { loadSplitDto, lockSplit } from './split.repository.js';
+import { logActivity } from './activity.repository.js';
 
 const moneyNumber = (paisa) => Number(fromPaisa(paisa));
 const STATUS = { unpaid: 'UNPAID', partial: 'PARTIAL' };
@@ -65,6 +66,7 @@ export async function recordSettlementPayment({
     });
     const refreshed = await loadSplitDto(tx, splitId);
     await saveRepaymentStatus(tx, refreshed, from.id);
+    await logActivity(tx, { splitId, groupId: split.groupId, actorId, type: 'payment', data: { from: from.name, to: to.name, amount: moneyNumber(paymentAmountPaisa), method: payment.method } });
     return {
       status: 'success',
       payment: refreshed.settlementPayments.find((row) => row.id === payment.id),

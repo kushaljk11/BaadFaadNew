@@ -9,6 +9,7 @@ import { FaTimes } from 'react-icons/fa';
 import { generateUniqueId } from '../../utills/helper';
 import { isEmail } from '../../utills/email';
 import { Face } from './kit';
+import { t } from '../../utills/i18n';
 
 /**
  * @param {object} props
@@ -33,16 +34,16 @@ export default function ParticipantEntry({
 
     const email = emailInput.trim().toLowerCase();
     if (participants.some((p) => p.name.trim().toLowerCase() === trimmed.toLowerCase())) {
-      setWarning(`"${trimmed}" is already added.`);
+      setWarning(t("\"{0}\" is already added.", [trimmed]));
       return;
     }
     if (email && !isEmail(email)) {
-      setWarning('This email does not look right. Check it, or leave it empty.');
+      setWarning(t("This email does not look right. Check it, or leave it empty."));
       emailRef.current?.focus();
       return;
     }
     if (email && participants.some((p) => p.email === email)) {
-      setWarning('Another friend already has this email.');
+      setWarning(t("Another friend already has this email."));
       emailRef.current?.focus();
       return;
     }
@@ -79,7 +80,7 @@ export default function ParticipantEntry({
     <div className="w-full">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-base font-bold">
-          Friend&apos;s name
+          {t("Friend's name")}
           <input
             ref={inputRef}
             type="text"
@@ -94,7 +95,7 @@ export default function ParticipantEntry({
           />
         </label>
         <label className="block text-base font-bold">
-          Email <span className="font-medium text-muted">(if you know it)</span>
+          {t("Email")} <span className="font-medium text-muted">{t("(if you know it)")}</span>
           <input
             ref={emailRef}
             type="email"
@@ -111,14 +112,14 @@ export default function ParticipantEntry({
           />
         </label>
       </div>
-      <p className="mt-2 text-base text-muted">We send their share and reminders to this email.</p>
+      <p className="mt-2 text-base text-muted">{t("We send their share and reminders to this email.")}</p>
       <button
         type="button"
         disabled={disabled || !nameInput.trim()}
         onClick={handleAdd}
         className="press mt-3 min-h-13 w-full rounded-[0.875rem] bg-ink px-6 text-base font-bold text-white disabled:opacity-50"
       >
-        Add friend
+        {t("Add friend")}
       </button>
 
       {warning && <p className="mt-2 text-sm font-bold text-chilli" role="alert">{warning}</p>}
@@ -130,13 +131,13 @@ export default function ParticipantEntry({
               <Face name={p.name} size="sm" />
               <span className="min-w-0 flex-1 wrap-anywhere">
                 <span className="block text-base font-bold leading-snug">{p.name}</span>
-                <span className="block text-sm text-muted">{p.email || 'No email'}</span>
+                <span className="block text-sm text-muted">{p.email || t("No email")}</span>
               </span>
               <button
                 type="button"
                 onClick={() => handleRemove(p.id)}
                 disabled={disabled}
-                aria-label={`Remove ${p.name}`}
+                aria-label={t("Remove {0}", [p.name])}
                 className="flex h-12 w-12 items-center justify-center rounded-full text-muted hover:text-chilli"
               >
                 <FaTimes aria-hidden="true" />

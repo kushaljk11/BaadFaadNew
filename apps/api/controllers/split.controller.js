@@ -12,6 +12,7 @@ import {
   updateSplitContributions,
   updateSplitParticipantStatus,
 } from '../repositories/split.repository.js';
+import { createDueBills } from '../repositories/groupMoney.repository.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -59,6 +60,7 @@ export const getSplitById = async (req, res) => {
 export const getAllSplits = async (req, res) => {
   try {
     const paging = paginationFrom(req.query);
+    if (paging.page === 1) await createDueBills({ userId: req.user.id });
     const result = await listSplitsForUser(req.user.id, { ...paging, withMeta: true });
     return sendResponse(res, 200, true, 'Splits fetched successfully', { splits: result.items, pagination: paginationMeta(result) });
   } catch (error) { return fail(res, error); }

@@ -10,6 +10,7 @@
  */
 
 import React, { useState, useId } from 'react';
+import { t } from '../../utills/i18n';
 
 /**
  * @param {object} props
@@ -65,7 +66,7 @@ export default function MoneyInput({
     setTouched(true);
     const num = Number(value);
     if (required && (!value || num <= 0)) {
-      setInternalError('Enter an amount greater than रु 0');
+      setInternalError(t("Enter an amount greater than रु 0"));
       return;
     }
     if (validate) {

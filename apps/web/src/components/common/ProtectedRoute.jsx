@@ -45,14 +45,17 @@ const ProtectedRoute = ({ children }) => {
 
   const userEmail = String(user?.email || '').toLowerCase();
   const isOAuthUser = Boolean(userEmail) && !userEmail.endsWith('@local');
-  const isGroupPath = pathname === '/group' || pathname.startsWith('/group/');
+  // Guests pay on the page of the group their bill is in; the API checks that
+  // they belong to it. The list of groups and joining one need an account.
+  const isOneGroup = /^\/group\/[^/]+\/(settlement|add|nudge)$/.test(pathname);
+  const needsAccount = !isOneGroup && (pathname === '/group' || pathname.startsWith('/group/'));
 
   if (!isAuthenticated && !isPublicSessionLink) {
     // Redirect to login, preserving the intended location for post-login redirect
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (isGroupPath && (!isAuthenticated || !isOAuthUser)) {
+  if (needsAccount && (!isAuthenticated || !isOAuthUser)) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 

@@ -6,6 +6,7 @@ import { calculateSettlement, resolveSettlement, settlementInputsOf } from '../u
 import { AppError } from '../utils/errors.js';
 import { validateAndAllocateContributions } from '../utils/contributionEngine.js';
 import { toReceiptDto } from './receipt.repository.js';
+import { logActivity } from './activity.repository.js';
 
 const includeSplit = {
   receipt: { include: { relationalItems: { orderBy: { sortOrder: 'asc' } } } },
@@ -35,6 +36,7 @@ const includeSplit = {
   },
   sessions: { select: { id: true, name: true }, take: 1 },
   groups: { select: { id: true, name: true }, where: { isActive: true }, take: 1 },
+  group: { select: { id: true, name: true } },
 };
 
 const moneyNumber = (value) => Number(fromPaisa(value));
@@ -160,8 +162,9 @@ export function toSplitDto(split) {
     _id: split.id, id: split.id, createdBy: split.createdBy, name: split.name,
     receiptId: split.receiptId, receipt: split.receipt ? toReceiptDto(split.receipt) : null,
     sessionId: split.sessions?.[0]?.id || null,
-    groupId: split.groups?.[0]?.id || null,
-    groupName: split.groups?.[0]?.name || null,
+    groupId: split.group?.id || split.groups?.[0]?.id || null,
+    groupName: split.group?.name || split.groups?.[0]?.name || null,
+    isRecurring: Boolean(split.recurringBillId),
     splitType: split.splitType, status: split.status, breakdown,
     contributions: split.contributions && Array.isArray(split.contributions) && split.contributions.length
       ? split.contributions
@@ -192,6 +195,7 @@ export function toSplitDto(split) {
       method: p.method,
       note: p.note,
       recordedByName: p.recordedByUser?.name || 'Host',
+      batchId: p.batchId || null,
       createdAt: p.createdAt,
     })),
     payments: split.payments, totalAmount: moneyNumber(totalPaisa),
@@ -238,9 +242,12 @@ function legacyBreakdown(rows) {
   }));
 }
 
-export async function createSplitRecord({ createdBy, receiptId, splitType, participants, breakdown, name, totalAmount, contributions }) {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
+export async function createSplitRecord(input) {
+  return getPrisma().$transaction((tx) => createSplitInside(tx, input), { maxWait: 15000, timeout: 30000 });
+}
+
+/** createSplitRecord inside an open transaction; also used for a group's extra and repeating bills. */
+export async function createSplitInside(tx, { createdBy, receiptId, splitType, participants, breakdown, name, totalAmount, contributions, groupId = null, recurringBillId = null, createdAt }) {
     const creator = await tx.user.findUnique({ where: { id: createdBy } });
     if (!creator) {
       const err = new TypeError('User account not found or session has expired. Please log in again.');
@@ -303,7 +310,8 @@ export async function createSplitRecord({ createdBy, receiptId, splitType, parti
     }))).transfers.map((t) => ({ ...t, amountPaisa: t.amountPaisa.toString() }));
 
     const split = await tx.split.create({ data: {
-      createdBy, name: String(name || '').slice(0, 100), receiptId: receiptId || null,
+      createdBy, name: String(name || '').slice(0, 100), receiptId: receiptId || null, groupId, recurringBillId,
+      ...(createdAt ? { createdAt } : {}),
       splitType: splitType || 'equal', status: 'calculated', totalAmount: moneyNumber(totalPaisa), totalPaisa,
       calculatedAt: new Date(), breakdown: legacyBreakdown(rows),
       contributions: allocatedContributions.map((c) => ({
@@ -334,8 +342,8 @@ export async function createSplitRecord({ createdBy, receiptId, splitType, parti
         }
       }
     }
-    return { status: 'created', split: toSplitDto(await tx.split.findUnique({ where: { id: split.id }, include: includeSplit })) };
-  }, { maxWait: 15000, timeout: 30000 });
+    if (totalPaisa > 0n) await logActivity(tx, { splitId: split.id, groupId, actorId: createdBy, type: recurringBillId ? 'bill_repeated' : 'bill_added', data: { name: split.name, amount: moneyNumber(totalPaisa) } });
+    return { status: 'created', split: await loadSplitDto(tx, split.id) };
 }
 
 // Who may read a split: its owner, anyone allocated a share, or an active
@@ -345,6 +353,8 @@ const splitReadableBy = (userId) => ({
     { createdBy: userId },
     { relationalParticipants: { some: { userId } } },
     { sessions: { some: { relationalParticipants: { some: { userId, leftAt: null } } } } },
+    // Everyone in a group sees all of its bills.
+    { group: { relationalMembers: { some: { userId, removedAt: null } } } },
   ],
 });
 
@@ -362,13 +372,7 @@ export async function listSplitsForUser(userId, options = {}) {
   const prisma = getPrisma();
   const page = options.page || 1;
   const limit = options.limit || 20;
-  const where = {
-    OR: [
-      { createdBy: userId },
-      { relationalParticipants: { some: { userId } } },
-      { sessions: { some: { relationalParticipants: { some: { userId, leftAt: null } } } } },
-    ],
-  };
+  const where = splitReadableBy(userId);
   const [rows, total] = await prisma.$transaction([
     prisma.split.findMany({
       where,
@@ -393,8 +397,12 @@ export async function lockSplit(tx, splitId) {
  * (a group join does not create a session participant), falling back to the
  * split's own rows for direct splits.
  */
-async function splitIdentities(tx, id, existingRows) {
-  const [memberships, groupMembers] = await Promise.all([
+async function splitIdentities(tx, split, existingRows) {
+  const { id } = split;
+  // Once a group has several bills, each keeps the people it was made for:
+  // someone who joins the trip later does not owe for the first dinner.
+  const alone = !split.groupId || !existingRows.length || await tx.split.count({ where: { groupId: split.groupId } }) <= 1;
+  const [memberships, groupMembers] = !alone ? [[], []] : await Promise.all([
     tx.sessionParticipant.findMany({ where: { session: { splitId: id }, leftAt: null }, include: { user: true, participant: true }, orderBy: { joinedAt: 'asc' } }),
     tx.groupMember.findMany({ where: { group: { splitId: id }, removedAt: null }, include: { user: true }, orderBy: { joinedAt: 'asc' } }),
   ]);
@@ -431,7 +439,7 @@ async function splitIdentities(tx, id, existingRows) {
 async function reallocateSplit(tx, split, { totalPaisa, splitType, breakdown = [] }) {
   const id = split.id;
   const existingRows = await tx.splitParticipant.findMany({ where: { splitId: id }, include: { user: true, participant: true }, orderBy: { sortOrder: 'asc' } });
-  const identities = await splitIdentities(tx, id, existingRows);
+  const identities = await splitIdentities(tx, split, existingRows);
   if (!identities.length) return {};
   let type = String(splitType || split.splitType || 'equal').toLowerCase();
   const hasBreakdown = breakdown.length > 0;
@@ -495,9 +503,20 @@ export async function setSplitPersonEmail({ id, ownerId, splitParticipantId, ema
     if (!person) return { status: 'not-found' };
     if (person.userId) return { status: 'has-account' };
     if (email && split.relationalParticipants.some((row) => row.id !== person.id && mailAddress(row).toLowerCase() === email)) return { status: 'duplicate-email' };
-    await tx.splitParticipant.update({ where: { id: person.id }, data: { email: email || guestEmail() } });
+    const address = { email: email || guestEmail() };
+    await tx.splitParticipant.update({ where: { id: person.id }, data: address });
+    // The same friend in the group's other bills made by this host.
+    if (split.groupId && person.participantId) await tx.splitParticipant.updateMany({ where: { participantId: person.participantId, split: { groupId: split.groupId, createdBy: ownerId } }, data: address });
     return { status: 'saved', split: await loadSplitDto(tx, id) };
   });
+}
+
+const shareMap = async (tx, splitId) => JSON.stringify((await tx.splitParticipant.findMany({ where: { splitId }, select: { id: true, amountPaisa: true }, orderBy: { id: 'asc' } })).map((row) => [row.id, String(row.amountPaisa)]));
+
+async function logBillChange(tx, { before, after, sharesBefore, actorId }) {
+  const log = (type, data = {}) => logActivity(tx, { splitId: after.id, groupId: after.groupId, actorId, type, data: { name: after.name, amount: after.totalAmount, ...data } });
+  if (before.totalAmount !== after.totalAmount) await log(before.totalAmount > 0 ? 'bill_changed' : 'bill_added', { from: before.totalAmount });
+  else if (after.totalAmount > 0 && sharesBefore !== await shareMap(tx, after.id)) await log('shares_changed');
 }
 
 const FINALIZED = () => new AppError(409, 'This split is finalized and can no longer be changed', 'SPLIT_FINALIZED');
@@ -524,6 +543,7 @@ export async function updateOwnedSplit({ id, ownerId, data }) {
       update.totalPaisa = toPaisa(data.totalAmount); update.totalAmount = moneyNumber(update.totalPaisa);
     }
     if (data.notes !== undefined) update.notes = String(data.notes).slice(0, 2000);
+    const sharesBefore = changesShares ? await shareMap(tx, id) : null;
     if (changesShares || data.ensureMembers) {
       Object.assign(update, await reallocateSplit(tx, split, {
         totalPaisa: update.totalPaisa ?? split.totalPaisa ?? toPaisa(split.totalAmount),
@@ -532,7 +552,9 @@ export async function updateOwnedSplit({ id, ownerId, data }) {
     }
     if (data.status) update.status = String(data.status);
     await tx.split.update({ where: { id }, data: update });
-    return loadSplitDto(tx, id);
+    const after = await loadSplitDto(tx, id);
+    if (changesShares) await logBillChange(tx, { before: { totalAmount: split.totalAmount }, after, sharesBefore, actorId: ownerId });
+    return after;
   });
 }
 
@@ -643,6 +665,8 @@ export async function updateSplitContributions({ id, ownerId, contributions }) {
       include: includeSplit,
     });
 
+    const payers = split.relationalParticipants.filter((p, i) => participantsForSettlement[i].paidAmountPaisa > 0n).map((p) => p.displayName);
+    if (totalPaisa > 0n) await logActivity(tx, { splitId: id, groupId: split.groupId, actorId: ownerId, type: 'payer_changed', data: { name: split.name, payers } });
     return { status: 'updated', split: toSplitDto(updated) };
   });
 }
@@ -656,6 +680,7 @@ export async function finalizeOwnedSplit(id, ownerId) {
     if (split.status === 'finalized') return 'already';
     for (const row of split.relationalParticipants) if (row.participantId) await tx.participant.update({ where: { id: row.participantId }, data: { totalOwed: { increment: moneyNumber(row.amountPaisa) } } });
     await tx.split.update({ where: { id }, data: { status: 'finalized', finalizedAt: new Date() } });
+    await logActivity(tx, { splitId: id, groupId: split.groupId, actorId: ownerId, type: 'bill_finished', data: { name: split.name } });
     return 'finalized';
   });
   return { status: result, split: result === 'not-found' ? null : await findSplitForUser(id, ownerId) };
@@ -663,20 +688,29 @@ export async function finalizeOwnedSplit(id, ownerId) {
 
 export async function deleteOwnedSplit(id, ownerId) {
   const prisma = getPrisma();
-  const existing = await prisma.split.findFirst({ where: { id, createdBy: ownerId }, select: { id: true } });
+  const existing = await prisma.split.findFirst({ where: { id, createdBy: ownerId }, select: { id: true, name: true, groupId: true, totalAmount: true } });
   if (!existing) return 'not-found';
   const [payments, settlements] = await Promise.all([
     prisma.payment.count({ where: { splitId: id } }),
     prisma.settlementPayment.count({ where: { splitId: id } }),
   ]);
   if (payments || settlements) return 'financial-history';
-  await prisma.split.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    if (existing.groupId && existing.totalAmount > 0) await logActivity(tx, { splitId: id, groupId: existing.groupId, actorId: ownerId, type: 'bill_deleted', data: { name: existing.name, amount: existing.totalAmount } });
+    await tx.split.delete({ where: { id } });
+  });
   return 'deleted';
 }
 
 /** Load a split as its DTO (with settlement ledger) inside an open transaction. */
 export async function loadSplitDto(tx, id) {
   return toSplitDto(await tx.split.findUnique({ where: { id }, include: includeSplit }));
+}
+
+/** Every bill of a group, oldest first. Cancelled bills do not count. */
+export async function loadGroupSplits(tx, groupId) {
+  const rows = await tx.split.findMany({ where: { groupId, status: { not: 'cancelled' } }, include: includeSplit, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  return rows.map(toSplitDto);
 }
 
 /** Outstanding directed debts owed by one split participant, oldest creditor first. */

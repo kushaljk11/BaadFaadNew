@@ -8,6 +8,7 @@ import {
   reserveNudge,
   setNudgeDelivery,
 } from '../repositories/nudge.repository.js';
+import { AppError } from '../utils/errors.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
 const BLOCKED = {
@@ -18,11 +19,10 @@ const BLOCKED = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const createAndSendNudge = async (req, res) => {
-  const splitParticipantId = req.body?.splitParticipantId;
-  if (!UUID.test(String(splitParticipantId || ''))) return res.status(400).json({ message: 'Valid splitParticipantId is required' });
+  const { splitParticipantId, groupId, personId } = req.body || {};
   try {
     const result = await reserveNudge({
-      senderId: req.user.id, splitParticipantId, currency: req.body?.currency,
+      senderId: req.user.id, splitParticipantId, groupId, personId, currency: req.body?.currency,
       dueDate: req.body?.dueDate,
     });
     if (result.status === 'not-found') return res.status(404).json({ message: 'Split participant not found' });
@@ -48,6 +48,7 @@ export const createAndSendNudge = async (req, res) => {
       return res.status(502).json({ success: false, delivered: false, message: 'Nudge saved, but email delivery failed', nudge: saved });
     }
   } catch (error) {
+    if (error instanceof AppError) return res.status(error.status).json({ message: error.message });
     console.error('Nudge creation failed:', error);
     return res.status(500).json({ message: 'Failed to create nudge' });
   }

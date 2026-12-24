@@ -22,6 +22,7 @@ import LoadingButton from "../../common/LoadingButton";
 import MoneyInput from "../../common/MoneyInput";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
+import { t } from "../../../utills/i18n";
 
 /** eSewa takes the customer through a form their own browser submits. */
 function submitForm(url, fields) {
@@ -68,7 +69,7 @@ export default function PaymentForm() {
     e.preventDefault();
     const amtNum = parseFloat(formData.amount);
     if (!formData.amount || isNaN(amtNum) || amtNum <= 0) {
-      toast.error("Type how much to pay first");
+      toast.error(t("Type how much to pay first"));
       return;
     }
 
@@ -89,7 +90,7 @@ export default function PaymentForm() {
       } else if (response.data.url) {
         window.location.href = response.data.url;
       } else {
-        toast.error("The wallet did not open. Please try again.");
+        toast.error(t("The wallet did not open. Please try again."));
       }
     } catch (error) {
       console.error("Payment initiation error:", error);
@@ -105,12 +106,12 @@ export default function PaymentForm() {
 
   return (
     <DashboardShell hideBottomNav onBack={() => navigate(-1)}>
-      <PageTitle title="Pay your friend">You will finish paying in the wallet app or website.</PageTitle>
+      <PageTitle title={t("Pay your friend")}>{t("You will finish paying in the wallet app or website.")}</PageTitle>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <section className="card">
           <MoneyInput
-            label="How much?"
+            label={t("How much?")}
             value={formData.amount}
             onChange={(val) => setFormData((prev) => ({ ...prev, amount: val }))}
             required
@@ -118,7 +119,7 @@ export default function PaymentForm() {
         </section>
 
         <section className="card" role="group" aria-labelledby="wallet">
-          <h2 id="wallet" className="text-xl">Pay with</h2>
+          <h2 id="wallet" className="text-xl">{t("Pay with")}</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {[{ id: "esewa", name: "eSewa", logo: esewaLogo }, { id: "khalti", name: "Khalti", logo: khaltiLogo }].map((w) => (
               <Choice key={w.id} title={w.name} selected={formData.paymentGateway === w.id} onClick={() => setFormData((prev) => ({ ...prev, paymentGateway: w.id }))}>
@@ -130,18 +131,18 @@ export default function PaymentForm() {
 
         <section className="card space-y-4">
           <div>
-            <label htmlFor="customerName" className="mb-1.5 block text-base font-bold">Your name</label>
+            <label htmlFor="customerName" className="mb-1.5 block text-base font-bold">{t("Your name")}</label>
             <input id="customerName" name="customerName" type="text" autoComplete="name" required value={formData.customerName} onChange={handleChange} className="field" />
           </div>
           <div>
-            <label htmlFor="customerEmail" className="mb-1.5 block text-base font-bold">Your email</label>
+            <label htmlFor="customerEmail" className="mb-1.5 block text-base font-bold">{t("Your email")}</label>
             <input id="customerEmail" name="customerEmail" type="email" autoComplete="email" required value={formData.customerEmail} onChange={handleChange} className="field" />
           </div>
         </section>
 
         <ActionBar>
-          <LoadingButton type="submit" fullWidth size="lg" loading={isSubmitting} loadingText="Opening your wallet...">
-            Pay {formData.amount ? formatNPR(formData.amount) : "now"}
+          <LoadingButton type="submit" fullWidth size="lg" loading={isSubmitting} loadingText={t("Opening your wallet...")}>
+            {t("Pay {0}", [formData.amount ? formatNPR(formData.amount) : t("now")])}
           </LoadingButton>
         </ActionBar>
       </form>

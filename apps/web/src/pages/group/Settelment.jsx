@@ -1,397 +1,286 @@
 /**
- * @fileoverview One group: who still pays who, and every payment made so far.
- *               Money paid at the shop and money paid back between friends are
- *               separate records. The group's owner, or whoever is owed, can
- *               mark money as received; never more than what is left.
+ * @fileoverview One group: who pays who over all of its bills, the bills
+ *               themselves, bills that repeat, and everything that happened.
  * @module pages/group/Settlement
  */
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
-import api from "../../config/config";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { FaBell, FaChevronDown, FaChevronRight, FaPlus, FaPrint, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
 import toast from "react-hot-toast";
-import { FaBell, FaPrint } from "react-icons/fa";
-import { ErrorBanner, SkeletonCard, StatusBadge } from "../../components/common/primitives";
-import { Dialog, Face, Notice, PageTitle, Progress } from "../../components/common/kit";
+import QRCode from "qrcode";
+import api from "../../config/config";
+import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import { ErrorBanner, SkeletonCard } from "../../components/common/primitives";
+import { ActionBar, Dialog, Face, Notice, PageTitle, Progress } from "../../components/common/kit";
 import { Confetti } from "../../components/common/motion";
 import LoadingButton from "../../components/common/LoadingButton";
-import MoneyInput from "../../components/common/MoneyInput";
+import ShareButtons from "../../components/common/ShareButtons";
 import TransferList from "../../components/split/TransferList";
+import DebtActions from "../../components/split/DebtActions";
+import { PayDialog, ReceivedDialog } from "../../components/split/SettleDialogs";
+import ActivityList from "../../components/group/ActivityList";
+import useGroupBalance from "../../hooks/useGroupBalance";
+import { useAuth } from "../../context/authState";
 import { buildPath } from "../../utills/helper";
 import { formatNPR } from "../../utills/formatNPR";
-import { useSplitEvents } from "../../hooks/useSessionSocket";
+import { formatDate, t } from "../../utills/i18n";
+import { firstName, methodName } from "../../utills/payment";
 
-const METHOD_NAMES = { CASH: "Cash", MANUAL: "Bank", ESEWA: "eSewa", KHALTI: "Khalti" };
+const billPath = (bill, groupId) =>
+  buildPath(bill.totalAmount > 0 ? "/split/breakdown" : "/split/scan", {
+    splitId: bill.id, groupId, sessionId: bill.sessionId, type: bill.sessionId ? "group" : null,
+  });
 
-const normalizeId = (v) => {
-  if (!v) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "object") return String(v._id || v.id || "");
-  return String(v);
-};
+function Section({ title, children }) {
+  return (
+    <details className="card group">
+      <summary className="flex min-h-12 items-center justify-between gap-3 text-xl font-bold">
+        {title}
+        <FaChevronDown className="shrink-0 text-base text-leaf transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-3 border-t border-line pt-2">{children}</div>
+    </details>
+  );
+}
+
+/** What a yes/no question needs before something is removed. */
+function Confirm({ title, text, yes, onYes, onClose }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <p className="text-base">{text}</p>
+      <div className="mt-5 grid gap-3">
+        <LoadingButton fullWidth size="lg" variant="danger" loading={busy} onClick={async () => { setBusy(true); await onYes(); }}>{yes}</LoadingButton>
+        <LoadingButton fullWidth variant="outline" onClick={onClose}>{t("No, keep it")}</LoadingButton>
+      </div>
+    </Dialog>
+  );
+}
 
 export default function Settlement() {
   const navigate = useNavigate();
   const { groupId } = useParams();
-  const [group, setGroup] = useState(null);
-  const [split, setSplit] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const me = String(user?._id || user?.id || "");
+  // Guests have no list of groups to go back to.
+  const backTo = String(user?.email || "").endsWith("@local") ? "/dashboard" : "/group";
+  const { balance, state, refresh } = useGroupBalance(groupId);
+  const [paying, setPaying] = useState(null);
+  const [receiving, setReceiving] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [invite, setInvite] = useState(null);
+  const [inviting, setInviting] = useState(false);
 
-  // Payment Recording Modal State
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  const [selectedTransfer, setSelectedTransfer] = useState(null);
-  const [paymentAmount, setPaymentAmount] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("CASH");
-  const [paymentNote, setPaymentNote] = useState("");
-  const [submittingPayment, setSubmittingPayment] = useState(false);
+  // Each debt as a row TransferList understands.
+  const transfers = useMemo(() => (balance?.debts || []).map((debt) => ({
+    ...debt, fromParticipantId: debt.from, toParticipantId: debt.to, remainingAmount: debt.amount,
+  })), [balance]);
 
-  const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-  const currentUserId = normalizeId(storedUser?._id || storedUser?.id || "");
-
-  const breakdown = useMemo(() => split?.breakdown || [], [split?.breakdown]);
-  const myRowId = currentUserId ? normalizeId(breakdown.find((b) => normalizeId(b.user) === currentUserId)?._id) : "";
-  const settlements = useMemo(() => split?.settlement || [], [split?.settlement]);
-  const paymentHistory = useMemo(() => split?.settlementPayments || [], [split?.settlementPayments]);
-
-  const isGroupHost = useMemo(() => {
-    const hostId = normalizeId(group?.createdBy?._id || group?.createdBy || split?.createdBy);
-    return Boolean(currentUserId && hostId && String(currentUserId) === String(hostId));
-  }, [group?.createdBy, split?.createdBy, currentUserId]);
-
-  const fetchGroupAndSplit = useCallback(async () => {
-    try {
-      const groupRes = await api.get(`/groups/${groupId}`);
-      const groupData = groupRes.data?.data || groupRes.data;
-      setGroup(groupData);
-
-      const splitId = groupData?.splitId;
-      if (splitId) {
-        const splitRes = await api.get(`/splits/${splitId}`);
-        setSplit(splitRes.data?.split || splitRes.data);
-      }
-    } catch (err) {
-      console.error("Failed to load group settlement data:", err);
-      toast.error("We could not load this group", { id: "load-settlement" });
-    } finally {
-      setLoading(false);
-    }
-  }, [groupId]);
-
-  useEffect(() => {
-    if (groupId) fetchGroupAndSplit();
-  }, [groupId, fetchGroupAndSplit]);
-
-  // Real-time synchronization: join the group room and refetch on this split's events.
-  useSplitEvents(groupId, split?._id || group?.splitId || null, fetchGroupAndSplit, { poll: true });
-
-  // Settlement-specific financial totals
-  const totalExpense = split?.summary?.totalExpense ?? (split?.totalAmount || 0);
-  const totalToSettle = split?.summary?.totalToSettle ?? 0;
-  const totalReimbursed = split?.summary?.totalReimbursed ?? 0;
-  const totalRemaining = split?.summary?.totalRemaining ?? 0;
-  const isFullySettled = split?.isFullySettled || (totalToSettle > 0 && totalRemaining === 0);
-
-  const settlementPct = split?.settlementError ? 0 : totalToSettle > 0
-    ? Math.min(100, Math.round((totalReimbursed / totalToSettle) * 100))
-    : 100;
-
-  // Map participant breakdown with explicit separation of layers
-  const participants = useMemo(() => {
-    return breakdown.map((b, index) => {
-      const participantId = normalizeId(b.participantId || b._id || b.id);
-      const userId = normalizeId(b.user?._id || b.user?.id || b.user);
-      const name = b.name || b.user?.name || b.participant?.name || "Participant";
-      const email = b.email || b.user?.email || "";
-
-      // Layer A: Expense Share (Obligation)
-      const expenseShare = b.expenseShare ?? b.shareAmount ?? b.amount ?? 0;
-
-      // Layer B: Merchant Contribution (Original payment to restaurant/shop)
-      const merchantContribution = b.merchantContribution ?? b.paidAmount ?? 0;
-
-      // Layer C: Net balance (+: Creditor, -: Debtor, 0: Settled)
-      const netBalance = b.netBalance !== undefined ? b.netBalance : (merchantContribution - expenseShare);
-
-      // Layer D: Reimbursement Progress
-      const reimbursementDue = b.reimbursementDue !== undefined ? b.reimbursementDue : (netBalance < 0 ? Math.abs(netBalance) : 0);
-      const reimbursementPaid = b.reimbursementPaid !== undefined ? b.reimbursementPaid : 0;
-      const reimbursementRemaining = b.reimbursementRemaining !== undefined ? b.reimbursementRemaining : Math.max(0, reimbursementDue - reimbursementPaid);
-
-      // Status
-      let status = "settled";
-      if (netBalance > 0) {
-        status = "creditor";
-      } else if (netBalance < 0) {
-        if (reimbursementPaid <= 0) {
-          status = "unpaid";
-        } else if (reimbursementRemaining <= 0) {
-          status = "paid";
-        } else {
-          status = "partial";
-        }
-      }
-
-      return {
-        index,
-        participantId,
-        userId,
-        name,
-        email,
-        expenseShare,
-        merchantContribution,
-        netBalance,
-        reimbursementDue,
-        reimbursementPaid,
-        reimbursementRemaining,
-        status,
-      };
-    });
-  }, [breakdown]);
-
-  // Open Record Payment modal
-  const handleOpenPaymentModal = (transfer) => {
-    setSelectedTransfer(transfer);
-    setPaymentAmount(String(transfer.remainingAmount));
-    setPaymentMethod("CASH");
-    setPaymentNote("");
-    setPaymentModalOpen(true);
-  };
-
-  // Close modal
-  const handleClosePaymentModal = () => {
-    setPaymentModalOpen(false);
-    setSelectedTransfer(null);
-    setPaymentAmount("");
-    setPaymentNote("");
-  };
-
-  // Record manual/cash reimbursement payment
-  const handleRecordPayment = async (e) => {
-    if (e) e.preventDefault();
-    if (!selectedTransfer || !split?._id) return;
-
-    const numAmount = Number(paymentAmount);
-    if (!Number.isFinite(numAmount) || numAmount <= 0) {
-      toast.error("Type how much was paid");
-      return;
-    }
-
-    if (numAmount > selectedTransfer.remainingAmount) {
-      toast.error(`Only ${formatNPR(selectedTransfer.remainingAmount)} is left to pay`);
-      return;
-    }
-
-    setSubmittingPayment(true);
-    try {
-      const res = await api.post(`/splits/${split._id}/settlement-payments`, {
-        fromParticipantId: selectedTransfer.fromParticipantId,
-        toParticipantId: selectedTransfer.toParticipantId,
-        amount: numAmount,
-        method: paymentMethod,
-        note: paymentNote.trim(),
-      });
-
-      toast.success("Payment saved");
-      if (res.data?.split) {
-        setSplit(res.data.split);
-      } else {
-        await fetchGroupAndSplit();
-      }
-      handleClosePaymentModal();
-    } catch (err) {
-      console.error("Failed to record settlement payment:", err);
-      toast.error(err.response?.data?.message || "Could not save the payment");
-    } finally {
-      setSubmittingPayment(false);
-    }
-  };
-
-  const handleContinueToNudge = () => {
-    navigate(`/group/${groupId}/nudge`);
-  };
-
-  if (loading) {
+  if (state !== "ready") {
     return (
-      <DashboardShell backTo="/group">
-        <SkeletonCard lines={3} />
-        <SkeletonCard lines={5} />
+      <DashboardShell backTo={backTo}>
+        {state === "loading" ? <><SkeletonCard lines={3} /><SkeletonCard lines={5} /></>
+          : state === "missing" ? <Notice tone="warn" role="alert">{t("This group is not here any more, or you are not in it.")}</Notice>
+          : <ErrorBanner message={t("We could not load this group. Check your internet and try again.")} onRetry={refresh} />}
       </DashboardShell>
     );
   }
 
-  if (!group) {
-    return (
-      <DashboardShell backTo="/group">
-        <ErrorBanner message="We could not load this group. Check your internet and try again." onRetry={() => { setLoading(true); fetchGroupAndSplit(); }} />
-      </DashboardShell>
-    );
-  }
+  const { group, people, bills, recurring, payments, totals } = balance;
+  const settled = totals.spent > 0 && totals.left === 0;
+  const broken = bills.find((bill) => bill.settlementError);
+  const everythingToPay = totals.paid + totals.left;
 
-  const openTransfers = settlements.some((t) => Number(t.remainingAmount) > 0);
+  const openInvite = async () => {
+    setInviting(true);
+    try {
+      const { data } = await api.post(`/groups/${groupId}/invite`);
+      const url = `${window.location.origin}/group/join?groupId=${groupId}&type=group&invite=${encodeURIComponent(data.token)}`;
+      setInvite({ url, qr: await QRCode.toDataURL(url, { errorCorrectionLevel: "M", margin: 2, width: 400 }) });
+    } catch (err) {
+      toast.error(t(err.response?.data?.message || "Could not make an invite. Please try again."));
+    } finally { setInviting(false); }
+  };
+
+  const remove = async () => {
+    const { kind, id } = removing;
+    try {
+      await api.delete(kind === "bill" ? `/splits/${id}` : `/groups/${groupId}/recurring/${id}`);
+      toast.success(kind === "bill" ? t("Bill deleted") : t("It will not repeat any more"));
+    } catch (err) {
+      toast.error(t(err.response?.data?.message || "Could not save this. Please try again."));
+    }
+    setRemoving(null);
+    refresh();
+  };
 
   return (
-    <DashboardShell backTo="/group">
-      {group.image && <img src={group.image} alt="" className="h-40 w-full rounded-3xl object-cover" />}
-      <PageTitle title={group.name || "Group"}>
-        {participants.length} {participants.length === 1 ? "person" : "people"}
+    <DashboardShell backTo={backTo} hideBottomNav>
+      <PageTitle
+        title={group.name}
+        aside={group.isOwner && (
+          <LoadingButton size="sm" variant="outline" loading={inviting} icon={<FaUserPlus aria-hidden="true" />} onClick={openInvite}>{t("Invite")}</LoadingButton>
+        )}
+      >
+        {people.length === 1 ? t("1 person") : t("{0} people", [people.length])}
       </PageTitle>
 
-      {split?.settlementError ? (
-        <Notice tone="warn" role="alert">{split.settlementError}. The person who made this bill needs to fix it before anyone pays.</Notice>
-      ) : isFullySettled ? (
+      {broken && <Notice tone="warn" role="alert">{t("{0} does not add up, so it is not counted. The person who made it needs to fix it.", [<strong>{broken.name || t("A bill")}</strong>])}</Notice>}
+
+      {settled && !broken ? (
         <section className="rounded-3xl bg-leaf p-6 text-center text-white">
           <Confetti />
           <img src="/art/party.webp" alt="" className="mx-auto w-full max-w-sm animate-pop" />
-          <h2 className="mt-3 text-3xl">Everyone has paid</h2>
-          <p className="text-base">Nobody owes anything in this group.</p>
+          <h2 className="mt-3 text-3xl">{t("Everyone has paid")}</h2>
+          <p className="text-base">{t("Nobody owes anything in this group.")}</p>
         </section>
-      ) : totalToSettle > 0 && (
-        <section className="card" aria-label="Progress">
-          <p className="text-base"><strong>{formatNPR(totalReimbursed)}</strong> of {formatNPR(totalToSettle)} is paid back</p>
-          <div className="my-3"><Progress value={settlementPct} label="Paid back so far" /></div>
-          <p className="font-display text-2xl font-bold">{formatNPR(totalRemaining)} left to pay</p>
+      ) : everythingToPay > 0 && (
+        <section className="card" aria-label={t("Progress")}>
+          <p className="text-base">{t("{0} of {1} is paid back", [<strong>{formatNPR(totals.paid)}</strong>, formatNPR(everythingToPay)])}</p>
+          <div className="my-3"><Progress value={Math.min(100, Math.round((totals.paid / everythingToPay) * 100))} label={t("Paid back so far")} /></div>
+          <p className="font-display text-2xl font-bold">{t("{0} left to pay", [formatNPR(totals.left)])}</p>
         </section>
       )}
 
-      <section aria-labelledby="who">
-        <h2 id="who" className="mb-3 text-2xl">Who pays who</h2>
-        {settlements.length === 0 ? (
-          !split?.settlementError && (
-            <div className="card text-center">
-              <p className="text-base">{Number(totalExpense) > 0 ? "Nobody owes anything." : "There is no bill in this group yet."}</p>
-              {!(Number(totalExpense) > 0) && isGroupHost && group.splitId && (
-                <LoadingButton className="mt-4" onClick={() => navigate(buildPath("/split/scan", { splitId: group.splitId, sessionId: split?.sessionId, type: "group", groupId }))}>
-                  Add the bill
-                </LoadingButton>
-              )}
-            </div>
-          )
-        ) : (
+      {transfers.length > 0 && (
+        <section aria-labelledby="who">
+          <h2 id="who" className="text-2xl">{t("Who pays who")}</h2>
+          <p className="mb-3 text-base text-muted">{bills.length > 1 ? t("All {0} bills together.", [bills.length]) : ""}</p>
           <TransferList
-            transfers={settlements}
-            myRowId={myRowId}
-            actions={(t, me) => {
-              const canRecord = isGroupHost || me.gets;
-              if (!me.pays && !canRecord) return null;
-              return (
-                <>
-                  {me.pays && (
-                    <LoadingButton
-                      fullWidth
-                      onClick={() => navigate(`/payment?amount=${t.remainingAmount}&gateway=esewa&splitId=${split?._id || ""}&groupId=${groupId}`)}
-                    >
-                      Pay now
-                    </LoadingButton>
-                  )}
-                  {canRecord && (
-                    <LoadingButton fullWidth variant={me.pays ? "outline" : "primary"} onClick={() => handleOpenPaymentModal(t)}>
-                      {me.gets ? "I got the money" : "Mark as paid"}
-                    </LoadingButton>
-                  )}
-                </>
-              );
-            }}
+            transfers={transfers}
+            myRowId={me}
+            actions={(debt, { pays, gets }) => (
+              <DebtActions groupId={groupId} debt={debt} pays={pays} gets={gets} onPay={() => setPaying(debt)} onReceived={() => setReceiving(debt)} onDone={refresh} />
+            )}
           />
-        )}
-      </section>
-
-      {openTransfers && (
-        <LoadingButton fullWidth variant="outline" icon={<FaBell aria-hidden="true" />} onClick={handleContinueToNudge}>
-          Remind people to pay
-        </LoadingButton>
+          {(group.isOwner || transfers.some((debt) => debt.to === me)) && (
+            <LoadingButton fullWidth className="mt-3" variant="outline" icon={<FaBell aria-hidden="true" />} onClick={() => navigate(`/group/${groupId}/nudge`)}>
+              {t("Remind people to pay")}
+            </LoadingButton>
+          )}
+        </section>
       )}
 
-      <section aria-label="Everyone in this bill" className="card">
-        <h2 className="text-xl">The whole bill: {formatNPR(totalExpense)}</h2>
-        {participants.length === 0 ? (
-          <p className="py-4 text-base text-muted">Nobody is in this bill yet.</p>
+      <section aria-labelledby="group-bills">
+        <h2 id="group-bills" className="mb-3 text-2xl">{t("Bills")}</h2>
+        {bills.length === 0 ? (
+          <div className="card text-center text-base text-muted">{t("No bills yet. Add the first one below.")}</div>
         ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {participants.map((person) => (
-              <li key={person.participantId || person.index} className="flex flex-wrap items-center gap-3 py-3">
-                <Face name={person.name} />
-                <span className="min-w-0 flex-1 basis-32">
-                  <span className="block text-base font-bold wrap-break-word">
-                    {person.name}
-                    {String(person.userId) === String(currentUserId) && <span className="font-medium text-muted"> (you)</span>}
+          <ul className="space-y-3">
+            {bills.map((bill) => (
+              <li key={bill.id} className="card flex items-center gap-2 p-0!">
+                <Link to={billPath(bill, groupId)} className="flex min-w-0 flex-1 items-center gap-3 rounded-3xl p-4">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-lg font-bold leading-snug wrap-anywhere">
+                      {bill.name || t("Bill")}
+                      {bill.isRecurring && <FaSyncAlt className="ml-2 inline text-sm text-leaf" aria-label={t("Repeats")} />}
+                    </span>
+                    <span className="block text-sm text-muted">
+                      {bill.totalAmount > 0 && bill.paidBy.length ? t("{0}, paid by {1}", [formatDate(bill.createdAt), bill.paidBy.map(firstName).join(", ")]) : formatDate(bill.createdAt)}
+                    </span>
+                    <span className="block text-sm text-muted">
+                      {bill.totalAmount <= 0 ? t("The amount is not added yet") : bill.myShare === null ? t("You are not in this bill") : t("Your share is {0}", [formatNPR(bill.myShare)])}
+                    </span>
                   </span>
-                  <span className="block text-sm text-muted">
-                    Share {formatNPR(person.expenseShare)}, paid {formatNPR(person.merchantContribution)} at the shop
-                  </span>
-                </span>
-                <StatusBadge status={person.status} />
+                  {bill.totalAmount > 0 && <span className="shrink-0 font-display text-xl font-bold">{formatNPR(bill.totalAmount)}</span>}
+                  <FaChevronRight className="shrink-0 text-leaf" aria-hidden="true" />
+                </Link>
+                {bill.canDelete && bills.length > 1 && (
+                  <button type="button" onClick={() => setRemoving({ kind: "bill", id: bill.id, name: bill.name })} aria-label={t("Delete {0}", [bill.name || t("Bill")])} className="mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted hover:text-chilli">
+                    <FaTrash aria-hidden="true" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section aria-label="Payments so far" className="card">
-        <h2 className="text-xl">Payments so far</h2>
-        {paymentHistory.length === 0 ? (
-          <p className="mt-1 text-base text-muted">No payments yet. They show up here.</p>
-        ) : (
+      {recurring.length > 0 && (
+        <section aria-labelledby="repeats" className="card">
+          <h2 id="repeats" className="text-xl">{t("Bills that repeat")}</h2>
           <ul className="mt-2 divide-y divide-line">
-            {paymentHistory.map((entry) => (
+            {recurring.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="min-w-0 flex-1 basis-40">
+                  <span className="block text-base font-bold wrap-anywhere">{row.name}, {formatNPR(row.amount)}</span>
+                  <span className="block text-sm text-muted">
+                    {row.frequency === "WEEKLY" ? t("Every week. Next on {0}.", [formatDate(row.nextOn)]) : t("Every month. Next on {0}.", [formatDate(row.nextOn)])}
+                    {row.payerName && ` ${t("{0} pays it.", [firstName(row.payerName)])}`}
+                  </span>
+                </span>
+                {row.canStop && <LoadingButton size="sm" variant="outline" aria-label={t("Stop repeating {0}", [row.name])} onClick={() => setRemoving({ kind: "repeat", id: row.id, name: row.name })}>{t("Stop")}</LoadingButton>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <Section title={t("Everyone, and where they stand")}>
+        <ul className="divide-y divide-line">
+          {people.map((person) => (
+            <li key={person.id} className="flex flex-wrap items-center gap-3 py-3">
+              <Face name={person.name} />
+              <span className="min-w-0 flex-1 basis-32 text-base font-bold wrap-anywhere">
+                {person.name}
+                {person.id === me && <span className="font-medium text-muted"> {t("(you)")}</span>}
+              </span>
+              <span className={`text-base font-bold ${person.net < 0 ? "text-chilli" : person.net > 0 ? "text-leaf-dark" : "text-muted"}`}>
+                {person.net < 0 ? t("Pays {0}", [formatNPR(-person.net)]) : person.net > 0 ? t("Gets {0}", [formatNPR(person.net)]) : t("Nothing to pay")}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="border-t border-line pt-3 text-base font-bold">{t("Spent together: {0}", [formatNPR(totals.spent)])}</p>
+      </Section>
+
+      <Section title={t("Payments so far")}>
+        {payments.length === 0 ? <p className="py-2 text-base text-muted">{t("No payments yet. They show up here.")}</p> : (
+          <ul className="divide-y divide-line">
+            {payments.map((entry) => (
               <li key={entry.id} className="flex items-start justify-between gap-3 py-3">
                 <span className="min-w-0">
-                  <span className="block text-base wrap-break-word"><strong>{entry.fromName}</strong> paid <strong>{entry.toName}</strong></span>
-                  <span className="block text-sm text-muted">
-                    {new Date(entry.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, {METHOD_NAMES[entry.method] || entry.method}
-                  </span>
-                  {entry.note && <span className="block text-sm text-muted wrap-break-word">{entry.note}</span>}
-                  {entry.recordedByName && <span className="block text-sm text-muted">Added by {entry.recordedByName}</span>}
+                  <span className="block text-base wrap-anywhere">{t("{0} paid {1}", [<strong>{entry.fromName}</strong>, <strong>{entry.toName}</strong>])}</span>
+                  <span className="block text-sm text-muted">{formatDate(entry.createdAt)}, {methodName(entry.method)}</span>
+                  {entry.note && !entry.note.startsWith("gateway:") && <span className="block text-sm text-muted wrap-anywhere">{entry.note}</span>}
+                  <span className="block text-sm text-muted">{t("Saved by {0}", [entry.recordedByName])}</span>
                 </span>
                 <span className="shrink-0 text-lg font-bold text-leaf-dark">{formatNPR(entry.amount)}</span>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Section>
 
-      <LoadingButton fullWidth variant="ghost" icon={<FaPrint aria-hidden="true" />} onClick={() => window.print()}>
-        Print or save as PDF
-      </LoadingButton>
+      <Section title={t("What happened")}>
+        <ActivityList groupId={groupId} version={`${bills.length}:${totals.spent}:${totals.left}:${people.length}:${recurring.length}`} />
+      </Section>
 
-      {paymentModalOpen && selectedTransfer && (
-        <Dialog title="How much was paid?" onClose={handleClosePaymentModal}>
-          <form onSubmit={handleRecordPayment} className="space-y-5">
-            <p className="text-base">
-              <strong>{selectedTransfer.fromName}</strong> owes <strong>{selectedTransfer.toName}</strong> {formatNPR(selectedTransfer.remainingAmount)}.
-            </p>
-            <MoneyInput
-              label="Money received"
-              value={paymentAmount}
-              onChange={setPaymentAmount}
-              helperText="Change this if only part of it was paid."
-              required
-            />
-            <div>
-              <p id="how-paid" className="mb-1.5 text-base font-bold">How was it paid?</p>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="how-paid">
-                {Object.entries(METHOD_NAMES).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={paymentMethod === value}
-                    onClick={() => setPaymentMethod(value)}
-                    className={`min-h-12 rounded-xl border-2 px-3 text-base ${paymentMethod === value ? "border-leaf bg-mint-soft font-bold" : "border-line font-medium"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label htmlFor="modalNote" className="mb-1.5 block text-base font-bold">Note (you can skip this)</label>
-              <input id="modalNote" type="text" maxLength={500} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className="field" />
-            </div>
-            <LoadingButton type="submit" fullWidth size="lg" loading={submittingPayment} loadingText="Saving...">
-              Yes, {formatNPR(paymentAmount)} was paid
-            </LoadingButton>
-          </form>
+      <LoadingButton fullWidth variant="ghost" icon={<FaPrint aria-hidden="true" />} onClick={() => window.print()}>{t("Print or save as PDF")}</LoadingButton>
+
+      {paying && <PayDialog groupId={groupId} debt={paying} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); refresh(); }} />}
+      {receiving && <ReceivedDialog groupId={groupId} debt={receiving} onClose={() => setReceiving(null)} onSaved={() => { setReceiving(null); refresh(); }} />}
+      {removing && (
+        <Confirm
+          title={removing.kind === "bill" ? t("Delete this bill?") : t("Stop repeating?")}
+          text={removing.kind === "bill" ? t("{0} will be gone for everyone in the group.", [<strong>{removing.name || t("Bill")}</strong>]) : t("{0} will not be added again. Bills already added stay.", [<strong>{removing.name}</strong>])}
+          yes={removing.kind === "bill" ? t("Yes, delete it") : t("Yes, stop it")}
+          onYes={remove}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+      {invite && (
+        <Dialog title={t("Invite a friend")} onClose={() => setInvite(null)}>
+          <div className="mx-auto mb-4 w-full max-w-60 rounded-3xl bg-marigold p-3">
+            <img src={invite.qr} alt={t("QR code to join {0}", [group.name])} className="aspect-square w-full rounded-2xl bg-white" />
+          </div>
+          <ShareButtons text={t("Join “{0}” on BaadFaad so we can share the bills:", [group.name])} url={invite.url} />
         </Dialog>
       )}
+
+      <ActionBar>
+        <LoadingButton fullWidth size="lg" icon={<FaPlus aria-hidden="true" />} onClick={() => navigate(`/group/${groupId}/add`)}>{t("Add a bill")}</LoadingButton>
+      </ActionBar>
     </DashboardShell>
   );
 }

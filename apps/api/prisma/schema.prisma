@@ -25,6 +25,7 @@ model User {
   sentNudges                  Nudge[]
   invitationsCreated          Invitation[]
   settlementPaymentsRecorded  SettlementPayment[]
+  paymentProfile              PaymentProfile?
 }
 
 model Participant {
@@ -90,15 +91,23 @@ model Split {
   version                Int                @default(1)
   contributions          Json               @default("[]")
   settlement             Json               @default("[]")
+  /// The group this bill belongs to. A group can hold many bills.
+  groupId                String?            @db.Uuid
+  recurringBillId        String?            @db.Uuid
   relationalParticipants SplitParticipant[]
   relationalPayments     Payment[]
   gatewayTransactions    Transaction[]
   settlementPayments     SettlementPayment[]
   receipt                Receipt?           @relation(fields: [receiptId], references: [id], onDelete: SetNull)
   sessions               Session[]
-  groups                 Group[]
+  /// Groups whose live session is running this split (at most one).
+  groups                 Group[]            @relation("GroupLiveSplit")
+  group                  Group?             @relation("GroupBills", fields: [groupId], references: [id], onDelete: SetNull)
+  recurringBill          RecurringBill?     @relation(fields: [recurringBillId], references: [id], onDelete: SetNull)
+  activities             Activity[]
 
   @@index([createdBy])
+  @@index([groupId, createdAt])
   @@index([receiptId])
 }
 
@@ -133,7 +142,11 @@ model Group {
   updatedAt         DateTime      @updatedAt
   relationalMembers GroupMember[]
   invitations       Invitation[]
-  split             Split?        @relation(fields: [splitId], references: [id], onDelete: SetNull)
+  split             Split?        @relation("GroupLiveSplit", fields: [splitId], references: [id], onDelete: SetNull)
+  bills             Split[]       @relation("GroupBills")
+  claims            PaymentClaim[]
+  recurringBills    RecurringBill[]
+  activities        Activity[]
 
   @@index([createdBy, createdAt])
   @@index([isActive])
@@ -346,6 +359,8 @@ model SettlementPayment {
   method            String           @default("CASH")
   note              String           @default("")
   recordedByUserId  String?          @db.Uuid
+  /// One repayment can cover several bills; its rows share a batch.
+  batchId           String?          @db.Uuid
   createdAt         DateTime         @default(now())
 
   split             Split            @relation(fields: [splitId], references: [id], onDelete: Cascade)
@@ -375,4 +390,82 @@ model Invitation {
 
   @@index([groupId, expiresAt])
   @@index([sessionId, expiresAt])
+}
+
+enum PaymentClaimStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+}
+
+/// "I paid you", waiting for the other person to say "I got it".
+/// People are identified by their user id, or participant id without an account.
+model PaymentClaim {
+  id              String             @id @default(uuid()) @db.Uuid
+  groupId         String             @db.Uuid
+  fromPersonId    String             @db.Uuid
+  toPersonId      String             @db.Uuid
+  fromName        String
+  toName          String
+  amountPaisa     BigInt
+  method          String             @default("CASH")
+  note            String             @default("")
+  status          PaymentClaimStatus @default(PENDING)
+  decidedByUserId String?            @db.Uuid
+  decidedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  group           Group              @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, status, createdAt])
+  @@index([toPersonId, status])
+}
+
+/// How a person wants to be paid back. Only the text inside their QR is kept.
+model PaymentProfile {
+  userId      String   @id @db.Uuid
+  method      String
+  accountName String   @default("")
+  accountId   String   @default("")
+  qrText      String   @default("")
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RecurringBill {
+  id          String    @id @default(uuid()) @db.Uuid
+  groupId     String    @db.Uuid
+  createdBy   String    @db.Uuid
+  name        String
+  amountPaisa BigInt
+  /// [{ personId, name, amountPaisa? }]; amounts only when shares are not equal.
+  people      Json
+  payerId     String    @db.Uuid
+  frequency   String
+  /// First billing day; months keep its day number (31 becomes the last day).
+  startOn     DateTime  @db.Date
+  nextOn      DateTime  @db.Date
+  stoppedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  bills       Split[]
+
+  @@index([groupId, stoppedAt, nextOn])
+}
+
+/// Who did what, for everyone in the group to see. Rows are never edited.
+model Activity {
+  id        String   @id @default(uuid()) @db.Uuid
+  groupId   String?  @db.Uuid
+  splitId   String?  @db.Uuid
+  actorId   String?  @db.Uuid
+  actorName String   @default("")
+  type      String
+  data      Json     @default("{}")
+  createdAt DateTime @default(now())
+  group     Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  split     Split?   @relation(fields: [splitId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, createdAt])
+  @@index([splitId, createdAt])
 }

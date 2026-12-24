@@ -18,6 +18,7 @@ import { useAuth } from './context/authState'
 import ProtectedRoute from './components/common/ProtectedRoute'
 import PublicRoute from './components/common/PublicRoute'
 import Loader from './components/common/Loader'
+import { useLocaleKey } from './utills/i18n'
 import useNetworkStatus from './hooks/useNetworkStatus'
 import { ErrorBoundary, OfflineBanner } from './components/common/primitives'
 
@@ -51,6 +52,10 @@ const SplitCalculated = lazyPage(() => import('./pages/split/SplitCalculated'))
 const Settlement = lazyPage(() => import('./pages/group/Settelment'))
 const Nudge = lazyPage(() => import('./pages/group/Nudge'))
 const Group = lazyPage(() => import('./pages/group/Group'))
+const AddBill = lazyPage(() => import('./pages/group/AddBill'))
+const PaymentProfile = lazyPage(() => import('./pages/Dashboard/PaymentProfile'))
+const Privacy = lazyPage(() => import('./pages/landing/Privacy'))
+const Terms = lazyPage(() => import('./pages/landing/Terms'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const JoinSession = lazyPage(() => import('./pages/Dashboard/JoinSession'))
 const JoinSplit = lazyPage(() => import('./pages/split/JoinSplit'))
@@ -69,6 +74,8 @@ const LOADER = (
 function AppContent() {
   const { isLoading } = useAuth();
   const isOnline = useNetworkStatus();
+  // Changing the language or calendar draws every screen again.
+  const locale = useLocaleKey();
 
   if (isLoading) {
     return (
@@ -83,7 +90,7 @@ function AppContent() {
       {/* The only Toaster: every page's messages appear here. */}
       <Toaster position="top-center" />
       {!isOnline && <OfflineBanner />}
-      <Router>
+      <Router key={locale}>
         <ErrorBoundary>
           <Suspense fallback={LOADER}>
             <Routes>
@@ -91,6 +98,8 @@ function AppContent() {
               <Route path="/" element={<Landing />} />
               <Route path="/about" element={<AboutUs />} />
               <Route path="/contact" element={<Contact />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="/terms" element={<Terms />} />
               <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
               <Route path="/auth/callback" element={<AuthCallback />} />
 
@@ -113,6 +122,8 @@ function AppContent() {
               <Route path="/payment-failure" element={<ProtectedRoute><PaymentFailure /></ProtectedRoute>} />
               <Route path="/group" element={<ProtectedRoute><Group /></ProtectedRoute>} />
               <Route path="/group/:groupId/settlement" element={<ProtectedRoute><Settlement /></ProtectedRoute>} />
+              <Route path="/group/:groupId/add" element={<ProtectedRoute><AddBill /></ProtectedRoute>} />
+              <Route path="/pay-me" element={<ProtectedRoute><PaymentProfile /></ProtectedRoute>} />
               <Route path="/group/:groupId/nudge" element={<ProtectedRoute><Nudge /></ProtectedRoute>} />
               <Route path="/group/details" element={<ProtectedRoute><Group /></ProtectedRoute>} />
               <Route path="*" element={<NotFound />} />

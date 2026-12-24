@@ -17,6 +17,7 @@ import { base64Decode } from "../../../utills/helper";
 import { formatNPR } from "../../../utills/formatNPR";
 import LoadingButton from "../../common/LoadingButton";
 import ResultPage from "./ResultPage";
+import { t } from "../../../utills/i18n";
 
 const Row = ({ label, strong, children }) => (
   <div className="flex items-baseline justify-between gap-4">
@@ -88,8 +89,8 @@ export default function PaymentSuccess() {
 
   if (isLoading) {
     return (
-      <ResultPage tone="wait" title="Checking your payment...">
-        Please keep this page open. It only takes a moment.
+      <ResultPage tone="wait" title={t("Checking your payment...")}>
+        {t("Please keep this page open. It only takes a moment.")}
       </ResultPage>
     );
   }
@@ -98,10 +99,10 @@ export default function PaymentSuccess() {
     return (
       <ResultPage
         tone="warn"
-        title="We could not check this payment"
-        actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>}
+        title={t("We could not check this payment")}
+        actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>{t("Go to home")}</LoadingButton>}
       >
-        Do not pay again yet. Look in your wallet first. If the money has left, contact us with this number: <strong className="break-all">{productId || "Unknown"}</strong>
+        {t("Do not pay again yet. Look in your wallet first. If the money has left, contact us with this number: {0}", [<strong className="break-all">{productId || t("Unknown")}</strong>])}
       </ResultPage>
     );
   }
@@ -110,20 +111,20 @@ export default function PaymentSuccess() {
   return (
     <ResultPage
       tone="good"
-      title="Payment done"
+      title={t("Payment done")}
       art="party"
-      actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>Go to home</LoadingButton>}
+      actions={<LoadingButton fullWidth size="lg" onClick={() => navigate("/dashboard")}>{t("Go to home")}</LoadingButton>}
       details={
         <dl className="transaction-details mt-6 space-y-3 border-t border-dashed border-line pt-5 text-left text-base">
-          <Row label="You paid" strong>
+          <Row label={t("You paid")} strong>
             {verifiedPayment?.currency ? `${verifiedPayment.currency} ${verifiedPayment.amount}` : formatNPR(verifiedPayment?.amount || 0)}
           </Row>
-          {gateway && <Row label="With">{gateway.toLowerCase() === "esewa" ? "eSewa" : gateway.charAt(0).toUpperCase() + gateway.slice(1)}</Row>}
-          <Row label="Payment number">{productId}</Row>
+          {gateway && <Row label={t("With")}>{gateway.toLowerCase() === "esewa" ? t("eSewa") : gateway.charAt(0).toUpperCase() + gateway.slice(1)}</Row>}
+          <Row label={t("Payment number")}>{productId}</Row>
         </dl>
       }
     >
-      Your friends can see that you have paid.
+      {t("Your friends can see that you have paid.")}
     </ResultPage>
   );
 }
