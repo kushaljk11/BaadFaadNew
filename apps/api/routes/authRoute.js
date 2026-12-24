@@ -24,18 +24,27 @@ router.post("/login", validate({ body: authLoginBody }), login);
 router.post("/continue", validate({ body: authContinueBody }), continueAuth);
 
 /* Google OAuth */
-router.get(
-  "/google",
-  (req, res, next) => {
-    getPassport().authenticate("google", { scope: ["profile", "email"] })(req, res, next);
-  }
-);
+// These name the setting to fix without revealing anything secret.
+const GOOGLE_REASONS = new Set(['invalid_client', 'invalid_grant', 'redirect_uri_mismatch']);
+
+/** Run passport, and send people back to the login page instead of showing raw JSON if it fails. */
+const google = (options) => (req, res, next) => {
+  const done = (error) => {
+    if (!error) return next();
+    console.error(JSON.stringify({ level: 'error', requestId: req.id, event: 'google-login', message: error.message, code: error.code || null }));
+    const reason = GOOGLE_REASONS.has(error.code) ? error.code : 'server';
+    return res.redirect(`${frontendBaseUrl()}/login?error=google&reason=${reason}`);
+  };
+  try {
+    getPassport().authenticate("google", options())(req, res, done);
+  } catch (error) { done(error); }
+};
+
+router.get("/google", google(() => ({ scope: ["profile", "email"] })));
 
 router.get(
   "/google/callback",
-  (req, res, next) => {
-    getPassport().authenticate("google", { session: false, failureRedirect: `${frontendBaseUrl()}/login?error=google` })(req, res, next);
-  },
+  google(() => ({ session: false, failureRedirect: `${frontendBaseUrl()}/login?error=google` })),
   (req, res) => {
     const { token, user } = req.user;
     res.redirect(

@@ -22,8 +22,10 @@ export const BASE_URL =
   envApiUrl?.replace(/\/api\/?$/, "") ||
   runtimeDefaultBase;
 
-export const API_URL =
-  envApiUrl || `${BASE_URL}/api`;
+// Works whether or not VITE_API_URL was entered with "/api" at the end.
+export const API_URL = envApiUrl
+  ? `${envApiUrl.trim().replace(/\/+$/, "").replace(/\/api$/, "")}/api`
+  : `${BASE_URL}/api`;
 
 const api = axios.create({
   baseURL: API_URL,
