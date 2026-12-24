@@ -254,3 +254,24 @@ test('Nepali text and Nepali dates can be chosen and are remembered', async ({ p
     await readable(page);
   }
 });
+
+test('the host deletes a group after a warning, and members do not get the button', async ({ page }) => {
+  await openGroup(page, groupBalance());
+  let deletes = 0;
+  await page.route('**/api/groups/g-1', (route) => { deletes += route.request().method() === 'DELETE' ? 1 : 0; return route.fulfill(json({ success: true })); });
+  await page.getByRole('button', { name: 'Delete this group' }).click();
+  await expect(page.getByRole('dialog')).toContainText('रु\u00a0300 is not paid back yet');
+  await readable(page);
+  await page.getByRole('button', { name: 'No, keep it' }).click();
+  expect(deletes).toBe(0);
+  await page.getByRole('button', { name: 'Delete this group' }).click();
+  await page.getByRole('button', { name: 'Yes, delete it' }).click();
+  await expect(page.getByText('Group deleted')).toBeVisible();
+  await expect(page).toHaveURL(/\/group$/);
+  expect(deletes).toBe(1);
+
+  const balance = groupBalance();
+  await openGroup(page, { ...balance, group: { ...balance.group, isOwner: false } });
+  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete this group' })).toHaveCount(0);
+});

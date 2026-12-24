@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#005c3a"/>
+  <g transform="translate(-38.56 -30.720000000000027) scale(1.12)">
+  <clipPath id="a"><path d="M0 0H512V186L0 306Z"/></clipPath><clipPath id="b"><path d="M512 200V512H0V320Z"/></clipPath>
+  <g clip-path="url(#a)" transform="translate(8 -6)"><path fill="#2af5a0" stroke="#2af5a0" stroke-width="12" stroke-linejoin="round" fill-rule="evenodd" d="M146 96H278a80 80 0 0 1 58 135 86 86 0 0 1 44 76V416l-29.25-28-29.25 28-29.25-28-29.25 28-29.25-28-29.25 28-29.25-28L146 416ZM216 158V220H270a31 31 0 0 0 0-62Z M216 276V340H276a32 32 0 0 0 0-64Z"/></g>
+  <g clip-path="url(#b)" transform="translate(-6 4)"><path fill="#ffc83d" stroke="#ffc83d" stroke-width="12" stroke-linejoin="round" fill-rule="evenodd" d="M146 96H278a80 80 0 0 1 58 135 86 86 0 0 1 44 76V416l-29.25-28-29.25 28-29.25-28-29.25 28-29.25-28-29.25 28-29.25-28L146 416ZM216 158V220H270a31 31 0 0 0 0-62Z M216 276V340H276a32 32 0 0 0 0-64Z"/></g>
+  </g>
+</svg>

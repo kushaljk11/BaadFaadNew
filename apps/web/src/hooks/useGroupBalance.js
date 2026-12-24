@@ -18,8 +18,8 @@ export default function useGroupBalance(groupId, { live = true } = {}) {
       setState("ready");
     } catch (err) {
       console.error("Failed to load group:", err);
-      // Keep showing what we have when only a refresh failed.
-      setState((now) => (now === "ready" ? now : err.response?.status === 404 ? "missing" : "failed"));
+      // Deleted, or no longer a member. Otherwise keep showing what we have when only a refresh failed.
+      setState((now) => (err.response?.status === 404 ? "missing" : now === "ready" ? now : "failed"));
     }
   }, [groupId]);
 

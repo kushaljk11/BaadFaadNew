@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
 import { listGroupActivity } from '../repositories/activity.repository.js';
-import { addGroupMember, createGroupRecord, recalculateGroupSplit, removeGroupMember } from '../repositories/group.repository.js';
+import { addGroupMember, createGroupRecord, deleteOwnedGroup, findGroupForUser, listGroupsForUser, recalculateGroupSplit, removeGroupMember } from '../repositories/group.repository.js';
 import {
   addGroupBill, createDueBills, createPaymentClaim, decidePaymentClaim, getGroupBalance, listClaimsToAnswer, recordGroupPayment, stopRecurringBill,
 } from '../repositories/groupMoney.repository.js';
@@ -170,7 +170,7 @@ test('repeating bills appear once per day due, with their own dates', opts, asyn
   await Promise.all([asha, bikash, asha].map((userId) => createDueBills({ userId })));
   const balance = await getGroupBalance(groupId, asha);
   assert.equal(balance.bills.length, 4);
-  assert.equal(new Set(balance.bills.map((b) => new Date(b.createdAt).toISOString().slice(0, 10))).size, 3);
+  assert.equal(new Set(balance.bills.map((b) => nepalToday(new Date(b.createdAt)).getTime())).size, 3);
   assert.deepEqual(balance.debts.map((d) => [d.fromName, d.amount]), [['Asha', 2000]]);
   assert.ok(balance.recurring[0].nextOn > nepalToday().toISOString().slice(0, 10));
 
@@ -216,4 +216,34 @@ test('a group reminder asks for the whole balance once', opts, async () => {
   assert.equal((await reserveNudge({ senderId: asha, groupId, personId: bikash })).status, 'throttled');
   assert.equal((await reserveNudge({ senderId: chandra, groupId, personId: bikash })).status, 'forbidden');
   assert.equal((await reserveNudge({ senderId: asha, groupId, personId: chandra })).status, 'settled');
+});
+
+test('only the host deletes a group, and it goes for everyone with its bills', opts, async () => {
+  const groupId = await trip();
+  const kept = await trip();
+  await addGroupBill({ groupId, actorId: asha, name: 'Hotel', amount: 3000, people: same([asha, bikash, chandra]), payerId: asha, repeat: 'MONTHLY' });
+  await addGroupBill({ groupId, actorId: bikash, name: 'Taxi', amount: 600, people: same([asha, bikash]), payerId: bikash });
+  await addGroupBill({ groupId: kept, actorId: asha, name: 'Lunch', amount: 300, people: same([asha, bikash]), payerId: asha });
+  await createPaymentClaim({ groupId, actorId: chandra, to: asha, amount: 100, method: 'CASH' });
+  const bill = (await getGroupBalance(groupId, asha)).bills[0].id;
+
+  assert.equal(await deleteOwnedGroup({ id: groupId, ownerId: bikash }), null, 'a member can not');
+  assert.equal(await deleteOwnedGroup({ id: groupId, ownerId: outsider }), null, 'a stranger can not');
+  assert.ok(await findGroupForUser({ id: groupId, userId: bikash }));
+
+  assert.equal((await deleteOwnedGroup({ id: groupId, ownerId: asha })).length, 2);
+  assert.equal(await deleteOwnedGroup({ id: groupId, ownerId: asha }), null, 'only once');
+  for (const person of [asha, bikash]) {
+    assert.equal(await findGroupForUser({ id: groupId, userId: person }), null);
+    assert.equal(await findSplitForUser(bill, person), null);
+    assert.ok(!(await listGroupsForUser(person)).some((group) => group.id === groupId));
+    const bills = await listSplitsForUser(person, { limit: 100 });
+    assert.ok(!bills.some((split) => split.groupId === groupId));
+    assert.ok(bills.some((split) => split.groupId === kept), 'other groups stay');
+    await assert.rejects(getGroupBalance(groupId, person), status(404));
+  }
+  assert.ok(!(await listClaimsToAnswer(asha)).some((claim) => claim.groupId === groupId));
+  await assert.rejects(addGroupBill({ groupId, actorId: bikash, name: 'Late', amount: 10, people: same([bikash]), payerId: bikash }), status(404));
+  assert.equal((await addGroupMember({ groupId, actorId: outsider, userId: outsider })).status, 'not-found');
+  assert.equal(await getPrisma().split.count({ where: { groupId } }), 2, 'the records are kept');
 });

@@ -20,6 +20,7 @@ const subjects = [
     ["The photo was read wrong. What do I do?", "Tap the pencil next to the item and type the right name or price. You can also type the whole bill yourself."],
     ["One friend ate much more. Is that a problem?", "No. Choose “Pay for what you ate” and tap who had each item. Everyone pays only for their own food."],
     ["Can we use it for rent every month?", "Yes. Make a group, add the rent, and choose “Every month”. Weekly bills work the same way."],
+    ["Can I delete a group?", "Yes, if you made it. Open the group, go to the bottom and tap “Delete this group”. It goes away for everyone, with all of its bills."],
     ["Who can see my bills?", <>Only the people who share them with you. In a group, everyone sees all of that group&apos;s bills and payments. More on the <Link to="/privacy" className={link}>privacy page</Link>.</>],
   ] },
   { name: "Money", questions: [

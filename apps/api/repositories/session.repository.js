@@ -126,6 +126,10 @@ export async function joinSessionAsUser({ sessionId, userId, inviteToken, requir
     const session = await tx.session.findUnique({ where: { id: sessionId }, include: participantInclude });
     if (!session) return 'not-found';
     if (session.endDate < new Date()) return 'expired';
+    const linkedGroup = await tx.group.findFirst({
+      where: { OR: [{ splitId: session.splitId }, { sessionId }] },
+    });
+    if (linkedGroup && !linkedGroup.isActive) return 'not-found';
     if (requireInvitation && !await consumeInvitation(tx, { token: inviteToken, type: 'SESSION', sessionId })) return 'invalid-invitation';
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user) return 'user-not-found';
@@ -145,9 +149,6 @@ export async function joinSessionAsUser({ sessionId, userId, inviteToken, requir
     }
 
     // Ensure the registered user is also a member of the linked Group
-    const linkedGroup = await tx.group.findFirst({
-      where: { OR: [{ splitId: session.splitId }, { sessionId }] },
-    });
     if (linkedGroup) {
       await tx.groupMember.upsert({
         where: { groupId_userId: { groupId: linkedGroup.id, userId } },

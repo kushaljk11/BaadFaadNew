@@ -8,6 +8,7 @@ import {
   findGroupForUser,
   listGroupsForUser,
   recalculateGroupSplit,
+  deleteOwnedGroup,
   removeGroupMember,
   updateOwnedGroup,
 } from '../repositories/group.repository.js';
@@ -173,8 +174,14 @@ export const removeMember = async (req, res) => {
   return res.json({ success: true, message: 'Member removed successfully', data: result.group });
 };
 
-export const deactivateGroup = async (req, res) => {
-  if (!validUuid(req.params.groupId)) return error(res, 400, 'Invalid groupId');
-  const group = await updateOwnedGroup({ id: req.params.groupId, ownerId: req.user.id, data: { isActive: false } });
-  return group ? res.json({ success: true, message: 'Group deactivated successfully', data: group }) : error(res, 404, 'Group not found');
+export const deleteGroup = async (req, res, next) => {
+  try {
+    const { groupId } = req.params;
+    const splitIds = await deleteOwnedGroup({ id: groupId, ownerId: req.user.id });
+    if (!splitIds) return error(res, 404, 'Group not found');
+    // Friends who have it open find out now.
+    emit(groupId, 'settlement:updated', { groupId });
+    splitIds.forEach((splitId) => broadcastSplitEvent(splitId, 'split:updated', { splitId }));
+    return res.json({ success: true, message: 'Group deleted' });
+  } catch (cause) { return next(cause); }
 };

@@ -102,6 +102,17 @@ export default function Settlement() {
     } finally { setInviting(false); }
   };
 
+  const deleteGroup = async () => {
+    try {
+      await api.delete(`/groups/${groupId}`);
+      toast.success(t("Group deleted"));
+      navigate(backTo, { replace: true });
+    } catch (err) {
+      toast.error(t(err.response?.data?.message || "Could not save this. Please try again."));
+      setRemoving(null);
+    }
+  };
+
   const remove = async () => {
     const { kind, id } = removing;
     try {
@@ -257,10 +268,25 @@ export default function Settlement() {
       </Section>
 
       <LoadingButton fullWidth variant="ghost" icon={<FaPrint aria-hidden="true" />} onClick={() => window.print()}>{t("Print or save as PDF")}</LoadingButton>
+      {group.isOwner && (
+        <LoadingButton fullWidth variant="ghost" className="text-chilli!" icon={<FaTrash aria-hidden="true" />} onClick={() => setRemoving({ kind: "group" })}>{t("Delete this group")}</LoadingButton>
+      )}
 
       {paying && <PayDialog groupId={groupId} debt={paying} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); refresh(); }} />}
       {receiving && <ReceivedDialog groupId={groupId} debt={receiving} onClose={() => setReceiving(null)} onSaved={() => { setReceiving(null); refresh(); }} />}
-      {removing && (
+      {removing?.kind === "group" && (
+        <Confirm
+          title={t("Delete this group?")}
+          text={<>
+            {t("{0} and all of its bills will be gone for everyone. You can not undo this.", [<strong>{group.name}</strong>])}
+            {totals.left > 0 && <strong className="mt-3 block text-chilli">{t("{0} is not paid back yet. Nobody will see who owes it.", [formatNPR(totals.left)])}</strong>}
+          </>}
+          yes={t("Yes, delete it")}
+          onYes={deleteGroup}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+      {removing && removing.kind !== "group" && (
         <Confirm
           title={removing.kind === "bill" ? t("Delete this bill?") : t("Stop repeating?")}
           text={removing.kind === "bill" ? t("{0} will be gone for everyone in the group.", [<strong>{removing.name || t("Bill")}</strong>]) : t("{0} will not be added again. Bills already added stay.", [<strong>{removing.name}</strong>])}

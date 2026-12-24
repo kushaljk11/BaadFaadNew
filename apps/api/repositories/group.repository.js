@@ -112,6 +112,7 @@ export async function findGroupForUser({ id, userId, splitId }) {
   const group = await prisma.group.findFirst({
     where: {
       ...(id ? { id } : { splitId }),
+      isActive: true,
       OR: [{ createdBy: userId }, { relationalMembers: { some: { userId, removedAt: null } } }],
     },
     include: includeMembers,
@@ -121,8 +122,23 @@ export async function findGroupForUser({ id, userId, splitId }) {
 
 export async function updateOwnedGroup({ id, ownerId, data }) {
   const prisma = getPrisma();
-  const updated = await prisma.group.updateMany({ where: { id, createdBy: ownerId }, data });
+  const updated = await prisma.group.updateMany({ where: { id, createdBy: ownerId, isActive: true }, data });
   return updated.count ? findGroupForUser({ id, userId: ownerId }) : null;
+}
+
+/**
+ * The host deletes a group. It disappears for everyone, with its bills, but the
+ * rows stay so that a mistake can be undone in the database. Everything that
+ * shows or changes a group or its bills looks for `isActive`.
+ * Returns the ids of its bills, or null when this person may not delete it.
+ */
+export async function deleteOwnedGroup({ id, ownerId }) {
+  return getPrisma().$transaction(async (tx) => {
+    const deleted = await tx.group.updateMany({ where: { id, createdBy: ownerId, isActive: true }, data: { isActive: false } });
+    if (!deleted.count) return null;
+    await logActivity(tx, { groupId: id, actorId: ownerId, type: 'group_deleted' });
+    return (await tx.split.findMany({ where: { groupId: id }, select: { id: true } })).map((row) => row.id);
+  });
 }
 
 export async function addGroupMember({ groupId, actorId, userId, ownerOnly = false, inviteToken, requireInvitation = false }) {
@@ -153,7 +169,7 @@ export async function addGroupMember({ groupId, actorId, userId, ownerOnly = fal
 export async function removeGroupMember({ groupId, ownerId, userId }) {
   const prisma = getPrisma();
   const status = await prisma.$transaction(async (tx) => {
-    const group = await tx.group.findFirst({ where: { id: groupId, createdBy: ownerId } });
+    const group = await tx.group.findFirst({ where: { id: groupId, createdBy: ownerId, isActive: true } });
     if (!group) return 'not-found';
     if (userId === group.createdBy) return 'owner';
     const member = await tx.groupMember.findUnique({ where: { groupId_userId: { groupId, userId } } });

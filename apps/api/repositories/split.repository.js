@@ -348,7 +348,9 @@ export async function createSplitInside(tx, { createdBy, receiptId, splitType, p
 
 // Who may read a split: its owner, anyone allocated a share, or an active
 // participant of its live session (they join before the host recalculates).
+// Nobody reads the bills of a deleted group.
 const splitReadableBy = (userId) => ({
+  AND: [{ OR: [{ groupId: null }, { group: { isActive: true } }] }],
   OR: [
     { createdBy: userId },
     { relationalParticipants: { some: { userId } } },

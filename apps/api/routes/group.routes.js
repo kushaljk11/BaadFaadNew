@@ -11,7 +11,7 @@
  *  POST   /:groupId/join             - Join a group via QR code / invite link
  *  POST   /:groupId/members          - Add a member to a group
  *  DELETE /:groupId/members/:userId  - Remove a member from a group
- *  DELETE /:groupId                  - Deactivate (soft-delete) a group
+ *  DELETE /:groupId                  - Delete a group (host only)
  *
  * @module routes/group.routes
  */
@@ -20,7 +20,7 @@ import {
   addMember,
   createInvite,
   createGroup,
-  deactivateGroup,
+  deleteGroup,
   getGroupById,
   getGroupBySplitId,
   getGroups,
@@ -46,7 +46,7 @@ router.patch('/:groupId', validate({ params: groupIdParams, body: groupUpdateBod
 router.post('/:groupId/join', protectStrict, validate({ params: groupIdParams, body: invitationJoinBody }), joinGroup);
 router.post('/:groupId/members', validate({ params: groupIdParams, body: addMemberBody }), addMember);
 router.delete('/:groupId/members/:userId', validate({ params: groupMemberParams }), removeMember);
-router.delete('/:groupId', validate({ params: groupIdParams }), deactivateGroup);
+router.delete('/:groupId', validate({ params: groupIdParams }), deleteGroup);
 
 router.post('/:groupId/invite', validate({ params: groupIdParams }), createInvite);
 router.get('/:groupId/balance', validate({ params: groupIdParams }), groupBalance);
