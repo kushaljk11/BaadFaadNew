@@ -82,6 +82,7 @@ export default function Story() {
     let stuck = 0;
     let frames = 0;
     let before = 0;
+    let painted = -1;
 
     const progress = () => {
       const h = stage.current.clientHeight;
@@ -89,8 +90,8 @@ export default function Story() {
     };
 
     // Everything that follows the scroll except the 3D itself.
-    const paint = () => {
-      const p = progress();
+    const paint = (p) => {
+      painted = p;
       grounds.forEach((el, i) => {
         const k = reduce ? Number(p >= i - 0.5) : clamp((p - (i - 0.62)) / 0.34);
         el.style.clipPath = i === 0 ? "none" : `circle(${k * k * 125}% at ${window.innerWidth >= 1024 ? "73% 52%" : "50% 70%"})`;
@@ -100,20 +101,28 @@ export default function Story() {
         el.style.opacity = d < 0 ? clamp(1 + (d + 0.12) * 5) : i === LAST ? 1 : clamp(1 - (d - 0.3) * 5);
       });
       setStill(Math.round(p));
-      return p;
     };
 
     const tick = (time) => {
       raf = 0;
-      if (gone || !scene || !visible || document.hidden) return;
+      if (gone || !visible || document.hidden) return;
+      // Colours, words and 3D all follow one eased position, by time and not by
+      // frame, so a jumpy mouse wheel still gives one smooth movement.
+      const dt = before ? Math.min(0.05, (time - before) / 1000) : 1 / 60;
       const p = progress();
-      shown += (p - shown) * 0.14;
+      shown += (p - shown) * (1 - Math.exp(-dt * 8));
       if (Math.abs(p - shown) < 0.0005) shown = p;
+      if (shown !== painted) paint(shown);
+      if (!scene) {
+        before = shown === p ? 0 : time;
+        if (before) raf = requestAnimationFrame(tick);
+        return;
+      }
       scene.draw(shown, time / 1000);
-      // If this device struggles, drop to a cheaper picture.
-      if (before && frames < 90) {
+      // If this device struggles, step down to a cheaper picture.
+      if (before) {
         frames += 1;
-        if (time - before > 34) slow += 1;
+        if (time - before > 28) slow += 1;
         // Far too slow to be pleasant: show the pictures instead.
         if (time - before > 110) stuck += 1;
         if (stuck === 6) {
@@ -121,19 +130,28 @@ export default function Story() {
           scene = null;
           setLive(false);
           setStills(true);
+          before = 0;
           return;
         }
-        if (frames === 90 && slow > 45) scene.lighten();
+        if (frames === 60) {
+          if (slow > 30) scene.lighten();
+          frames = 0;
+          slow = 0;
+          stuck = 0;
+        }
       }
       before = time;
       raf = requestAnimationFrame(tick);
     };
-    const wake = () => { before = 0; if (!raf && scene) raf = requestAnimationFrame(tick); };
+    const wake = () => {
+      if (reduce) paint(progress());
+      else if (!raf) { before = 0; raf = requestAnimationFrame(tick); }
+    };
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = stage.current;
       scene?.resize(w, h, framing(w, h));
-      paint();
+      wake();
     };
     const point = (e) => scene?.point((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
     const watcher = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) wake(); });
@@ -152,8 +170,13 @@ export default function Story() {
           ]),
         ]);
         if (gone) return;
-        scene = createTableScene(canvas.current);
-        shown = progress();
+        // Get the graphics chip ready before the first frame, so the page never hangs.
+        const made = createTableScene(canvas.current);
+        const { clientWidth: w, clientHeight: h } = stage.current;
+        made.resize(w, h, framing(w, h));
+        await made.warm();
+        if (gone) { made.dispose(); return; }
+        scene = made;
         resize();
         scene.draw(shown, performance.now() / 1000);
         setLive(true);
@@ -167,8 +190,9 @@ export default function Story() {
     // Let the page itself appear first.
     const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 1200 }) : setTimeout(start, 300);
 
-    paint();
-    window.addEventListener("scroll", paint, { passive: true });
+    shown = progress();
+    paint(shown);
+    window.addEventListener("scroll", wake, { passive: true });
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", point, { passive: true });
     document.addEventListener("visibilitychange", wake);
@@ -177,7 +201,7 @@ export default function Story() {
       (window.cancelIdleCallback || clearTimeout)(idle);
       cancelAnimationFrame(raf);
       watcher.disconnect();
-      window.removeEventListener("scroll", paint);
+      window.removeEventListener("scroll", wake);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", point);
       document.removeEventListener("visibilitychange", wake);
@@ -199,15 +223,15 @@ export default function Story() {
             width="1000"
             height="1000"
             fetchPriority={i === 0 ? "high" : "low"}
-            className={`absolute bottom-0 left-1/2 aspect-square w-[min(104vw,62svh)] max-w-none -translate-x-1/2 transition-opacity duration-300 lg:bottom-auto lg:left-[73%] lg:top-1/2 lg:w-[min(54vw,96svh)] lg:-translate-y-1/2 ${!live && still === i ? "opacity-100" : "opacity-0"}`}
+            className={`absolute bottom-0 left-1/2 aspect-square w-[min(104vw,62svh)] max-w-none -translate-x-1/2 transition-opacity duration-500 lg:bottom-auto lg:left-[73%] lg:top-1/2 lg:w-[min(54vw,96svh)] lg:-translate-y-1/2 ${!live && still === i ? "opacity-100" : `opacity-0 ${live ? "delay-300" : ""}`}`}
           />
         ))}
-        <canvas ref={canvas} className={`absolute inset-0 h-full w-full ${live ? "" : "invisible"}`} />
+        <canvas ref={canvas} className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${live ? "" : "opacity-0"}`} />
       </div>
 
       <div className="relative -mt-[calc(100svh-4.5rem)]">
         <Chapter light>
-          <h1 className="text-[clamp(2.5rem,12.5vw,5.5rem)] leading-[1.08]! font-extrabold!">
+          <h1 className="text-[clamp(2.1rem,9.5vw,3.85rem)] leading-[1.08]! font-extrabold!">
             <span className="cut"><span>Split</span><span aria-hidden="true">Split</span></span> bills.<br />Not friendships.
           </h1>
           <p className="mt-4 max-w-lg text-base sm:mt-6 sm:text-xl">
@@ -245,7 +269,7 @@ export default function Story() {
         {steps.map((s, i) => (
           <Chapter key={s.title} id={i === 0 ? "how-it-works" : undefined} light={i === 2} last={i === 2}>
             {i === 0 && <h2 className="mb-2 text-xl sm:text-2xl lg:mb-6">3 simple steps to harmony</h2>}
-            <span aria-hidden="true" className="block font-display text-[5.5rem] font-extrabold leading-[0.8] sm:text-[8rem] lg:text-[13rem]">{i + 1}</span>
+            <span aria-hidden="true" className="block font-display text-[3.85rem] font-extrabold leading-[0.8] sm:text-[5.6rem] lg:text-[9rem]">{i + 1}</span>
             <h3 className="mt-3 text-4xl sm:text-5xl lg:mt-6"><span className="sr-only">Step {i + 1}: </span>{s.title}</h3>
             <p className="mt-3 max-w-md text-base sm:text-xl">{s.desc}</p>
             {i === 2 && <Link to="/login" className={`${bigLink} mt-5 bg-marigold text-ink hover:brightness-95 sm:mt-8 sm:w-fit`}>Start splitting</Link>}

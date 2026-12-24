@@ -38,7 +38,7 @@ export default function Footer() {
         </div>
         <div aria-hidden="true" className="mt-12 text-center">
           <img src="/art/friends.webp" alt="" loading="lazy" className="mx-auto w-[min(26rem,80%)]" />
-          <p className="-mt-3 font-display text-[clamp(3rem,16.5vw,12.75rem)] tracking-tight font-extrabold leading-[0.85] text-mint">BaadFaad</p>
+          <p className="-mt-3 font-display text-[clamp(2.1rem,11.5vw,9rem)] tracking-tight font-extrabold leading-[0.85] text-mint">BaadFaad</p>
         </div>
         <div className="flex flex-col gap-2 border-t border-white/20 py-6 text-sm text-mint-soft sm:flex-row sm:justify-between">
           <p>© 2026 BaadFaad Inc. All rights reserved.</p>

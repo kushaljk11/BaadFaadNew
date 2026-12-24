@@ -42,7 +42,7 @@ export default function TableDemo() {
           return (
             <span
               key={name}
-              className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-500 ease-out"
+              className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-700 ease-smooth"
               style={{ left: `${50 + 41 * Math.cos(angle)}%`, top: `${50 + 41 * Math.sin(angle)}%` }}
             >
               <Face name={name} size="lg" className="ring-4 ring-white" />

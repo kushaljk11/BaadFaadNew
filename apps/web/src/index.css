@@ -28,24 +28,29 @@
   --color-chilli: #ad3015;
   --color-chilli-soft: #fdebe5;
 
-  --text-xs: 0.875rem;
+  --text-xs: 0.8125rem;
   --text-xs--line-height: 1.4;
-  --text-sm: 1rem;
+  --text-sm: 0.875rem;
   --text-sm--line-height: 1.5;
-  --text-base: 1.125rem;
+  --text-base: 0.9375rem;
   --text-base--line-height: 1.55;
-  --text-lg: 1.25rem;
+  --text-lg: 1rem;
   --text-lg--line-height: 1.45;
-  --text-xl: 1.375rem;
+  --text-xl: 1.0625rem;
   --text-xl--line-height: 1.35;
-  --text-2xl: 1.625rem;
+  --text-2xl: 1.1875rem;
   --text-2xl--line-height: 1.25;
-  --text-3xl: 2rem;
+  --text-3xl: 1.4375rem;
   --text-3xl--line-height: 1.15;
-  --text-4xl: 2.5rem;
+  --text-4xl: 1.75rem;
   --text-4xl--line-height: 1.1;
-  --text-5xl: 3.25rem;
-  --text-5xl--line-height: 1.02;
+  --text-5xl: 2.25rem;
+  --text-5xl--line-height: 1.1;
+  --text-6xl: 2.625rem;
+  --text-6xl--line-height: 1.05;
+
+  --default-transition-duration: 250ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -85,6 +90,8 @@
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
+      animation-delay: 0s !important;
+      animation-play-state: running !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
@@ -109,7 +116,7 @@
     border-radius: 0.875rem;
     background: #fff;
     padding: 0.625rem 1rem;
-    font-size: 1.125rem;
+    font-size: 1rem; /* below 16px, iPhones zoom in on the field */
     font-weight: 500;
     color: var(--color-ink);
   }
@@ -140,10 +147,11 @@
  * people who prefer reduced motion.
  */
 @theme {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
   --animate-float: float 5s ease-in-out infinite;
   --animate-pop: pop 0.7s var(--ease-spring) backwards;
-  --animate-peek: peek 0.9s var(--ease-spring) backwards;
+  --animate-peek: peek 1s var(--ease-smooth) backwards;
 
   @keyframes float { 50% { translate: 0 -10px; } }
   @keyframes pop { from { scale: 0.4; } }
@@ -151,17 +159,17 @@
 }
 
 @layer components {
-  @keyframes arrive { from { translate: 0 28px; } }
+  @keyframes arrive { from { translate: 0 20px; } }
   @keyframes deal { from { translate: var(--from-x, 0) 70px; rotate: var(--from-r, 5deg); scale: 0.94; } }
   @keyframes confetti {
     from { translate: 0 -12vh; rotate: 0deg; }
     to { translate: var(--drift) 112vh; rotate: var(--spin); }
   }
   @keyframes halves-top { from { translate: 0 0; } }
-  @keyframes send-coin { 0% { left: 0; scale: 0; } 18%, 80% { scale: 1; } 100% { left: calc(100% - 1.25rem); scale: 0; } }
+  @keyframes send-coin { 0% { scale: 0; } 18%, 80% { scale: 1; } 100% { translate: 1rem 0; scale: 0; } }
 
   /* Screens in the app: each block settles into place just after the last. */
-  .settle > :not(form) { animation: arrive 0.6s var(--ease-spring) backwards; }
+  .settle > :not(form) { animation: arrive 0.7s var(--ease-smooth) backwards; }
   .settle > :nth-child(2) { animation-delay: 0.05s; }
   .settle > :nth-child(3) { animation-delay: 0.1s; }
   .settle > :nth-child(n + 4) { animation-delay: 0.15s; }
@@ -170,38 +178,54 @@
   .press:active:not(:disabled) { scale: 0.96; }
 
   /* Cards dealt onto the table when they scroll into view. */
-  .deal { opacity: 1; }
-  .deal[data-seen="true"] { animation: deal 0.8s var(--ease-spring) backwards; }
+  .deal { animation: deal 1s var(--ease-smooth) backwards paused; }
+  .deal[data-seen="true"] { animation-play-state: running; }
 
   .confetti { position: absolute; top: 0; height: 14px; width: 9px; border-radius: 2px; translate: 0 -12vh; animation: confetti 3s cubic-bezier(0.3, 0.3, 0.6, 1) forwards; }
 
-  .coin-trip { position: absolute; top: 50%; height: 1.25rem; width: 1.25rem; margin-top: -0.625rem; border-radius: 99px; background: var(--color-marigold); border: 3px solid #e39a00; animation: send-coin 1.5s ease-in-out 0.5s 2 both; }
+  .coin-trip { position: absolute; top: 50%; height: 1.25rem; width: 1.25rem; margin-top: -0.625rem; border-radius: 99px; background: var(--color-marigold); border: 3px solid #e39a00; left: 0; animation: send-coin 1.5s ease-in-out 0.5s 2 both; }
 
   /* "Split", cut in half. */
   .cut { position: relative; display: inline-block; }
   .cut > span { display: block; }
-  .cut > :first-child { clip-path: polygon(-5% -20%, 105% -20%, 105% 40%, -5% 62%); translate: 0.05em -0.035em; animation: halves-top 0.9s var(--ease-spring) 0.5s backwards; }
-  .cut > :last-child { position: absolute; inset: 0; clip-path: polygon(-5% 62%, 105% 40%, 105% 130%, -5% 130%); translate: -0.05em 0.035em; animation: halves-top 0.9s var(--ease-spring) 0.5s backwards; }
+  .cut > :first-child { clip-path: polygon(-5% -20%, 105% -20%, 105% 40%, -5% 62%); translate: 0.05em -0.035em; animation: halves-top 1s var(--ease-smooth) 0.5s backwards; }
+  .cut > :last-child { position: absolute; inset: 0; clip-path: polygon(-5% 62%, 105% 40%, 105% 130%, -5% 130%); translate: -0.05em 0.035em; animation: halves-top 1s var(--ease-smooth) 0.5s backwards; }
 
-  /* Large words that slide sideways as you scroll past, and only then. */
-  .slide-words { translate: -4% 0; }
-  @supports (animation-timeline: view()) {
-    @keyframes slide-words { from { translate: 6% 0; } to { translate: -46% 0; } }
-    .slide-words { animation: slide-words linear both; animation-timeline: view(); }
-  }
+  /* The band of words: each phrase acts itself out while it has the class "on". */
+  .act-beam { position: absolute; inset: 0; translate: -101% 0; border-right: 0.06em solid var(--color-leaf); background: linear-gradient(90deg, transparent 55%, rgb(42 245 160 / 0.75)); }
+  .on .act-beam { animation: act-beam 1.7s cubic-bezier(0.6, 0, 0.3, 1); }
+  .on .act-bill { animation: act-bill 1.2s var(--ease-smooth) 0.5s; }
+  .act-halves { position: relative; display: block; }
+  .act-halves > span { display: block; clip-path: polygon(-5% -20%, 105% -20%, 105% 38%, -5% 64%); }
+  .act-halves > :last-child { position: absolute; inset: 0; clip-path: polygon(-5% 63.5%, 105% 37.5%, 105% 130%, -5% 130%); }
+  .on .act-halves > span { animation: act-half 2s var(--ease-smooth); --away: 0.09em -0.14em; }
+  .on .act-halves > :last-child { --away: -0.09em 0.14em; }
+  .act-land, .act-hop { display: inline-block; }
+  .on .act-land { animation: act-land 0.9s var(--ease-smooth); }
+  .on .act-coin { animation: act-coin 1.3s var(--ease-smooth); }
+  .on .act-hop { animation: act-hop 0.8s cubic-bezier(0.45, 0, 0.55, 1) 2; }
+  .on .act-basket { animation: act-basket 0.8s cubic-bezier(0.45, 0, 0.55, 1) 2; }
+  @keyframes act-beam { to { translate: 101% 0; } }
+  @keyframes act-bill { 40% { rotate: -12deg; scale: 1.14; } }
+  @keyframes act-half { 25%, 60% { translate: var(--away); } }
+  @keyframes act-land { 35% { translate: 0 -0.16em; } 60% { translate: 0 0.04em; } }
+  @keyframes act-coin { from { transform: perspective(6em) translateY(-1.3em) rotateY(-720deg); } }
+  @keyframes act-hop { 50% { translate: 0 -0.2em; } }
+  @keyframes act-basket { 50% { translate: 0 -0.08em; rotate: -4deg; } }
 
   .v-roll { translate: 0 -50%; }
   .v-hand { rotate: 260deg; }
-  /* Feature tile vignettes: they play once when seen, and again on hover. */
-  .play .v-scan { animation: v-scan 1.1s ease-in-out 2 alternate both; }
-  .play .v-grow { animation: v-grow 1s var(--ease-spring) backwards; transform-origin: bottom; }
-  .play .v-roll { animation: v-roll 1s cubic-bezier(0.7, 0, 0.2, 1) 0.4s both; }
-  .play .v-ring { animation: v-ring 1.6s ease-out both; }
-  .play .v-hand { animation: v-hand 1.6s ease-out both; }
-  .play .v-drop { animation: v-drop 0.9s var(--ease-spring) backwards; }
-  .play .v-slide { animation: v-slide 0.8s var(--ease-spring) backwards; }
-  .play .v-sweep { animation: v-sweep 0.9s ease-in-out 0.5s both; }
-  @keyframes v-scan { from { top: 6%; } to { top: 90%; } }
+  /* Feature tile vignettes: held at their start until seen, then again on hover. */
+  .v-scan { animation: v-scan 1.1s ease-in-out 2 alternate both paused; }
+  .v-grow { animation: v-grow 1s var(--ease-spring) backwards paused; transform-origin: bottom; }
+  .v-roll { animation: v-roll 1s cubic-bezier(0.7, 0, 0.2, 1) 0.4s both paused; }
+  .v-ring { animation: v-ring 1.6s ease-out both paused; }
+  .v-hand { animation: v-hand 1.6s ease-out both paused; }
+  .v-drop { animation: v-drop 0.9s var(--ease-spring) backwards paused; }
+  .v-slide { animation: v-slide 0.8s var(--ease-spring) backwards paused; }
+  .v-sweep { animation: v-sweep 0.9s ease-in-out 0.5s both paused; }
+  .play [class*="v-"] { animation-play-state: running; }
+  @keyframes v-scan { from { translate: 0 6%; } to { translate: 0 90%; } }
   @keyframes v-grow { from { scale: 1 0; } }
   @keyframes v-roll { from { translate: 0 0; } to { translate: 0 -50%; } }
   @keyframes v-ring { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 28; } }
@@ -209,4 +233,9 @@
   @keyframes v-drop { from { translate: 0 -90px; rotate: -14deg; } }
   @keyframes v-slide { from { translate: 60px 0; } }
   @keyframes v-sweep { from { scale: 0 1; } to { scale: 1 1; } }
+}
+
+@layer base {
+  /* "How it works" and "Features" glide there. Only on the landing page. */
+  html:has([data-chapter]) { scroll-behavior: smooth; }
 }

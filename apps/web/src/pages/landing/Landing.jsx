@@ -12,6 +12,7 @@ import Topbar from "../../components/layout/landing/Topbar";
 import FeatureTiles from "../../components/layout/landing/FeatureTiles";
 import Story from "../../components/layout/landing/Story";
 import TableDemo from "../../components/layout/landing/TableDemo";
+import WordsBand from "../../components/layout/landing/WordsBand";
 import { useInView } from "../../utills/motion";
 import LoadingButton from "../../components/common/LoadingButton";
 import { Face } from "../../components/common/kit";
@@ -33,7 +34,7 @@ const NOTES = ["bg-marigold md:-rotate-2", "bg-[#c9dcff] md:rotate-1 md:translat
 /** A WhatsApp group getting its split: messages pop in one after another. */
 function Chat() {
   const [ref, seen] = useInView(0.4);
-  const pop = (delay) => ({ className: seen ? "animate-pop" : "", style: { animationDelay: delay } });
+  const pop = (delay) => ({ className: "animate-pop", style: { animationDelay: delay, animationPlayState: seen ? "running" : "paused" } });
   return (
     <div ref={ref} className="w-full max-w-md justify-self-center rounded-[2rem] bg-white p-5 lg:justify-self-end lg:rotate-2">
       <div className="flex items-center gap-3 border-b border-line pb-4">
@@ -87,11 +88,7 @@ export default function Landing() {
       <main>
         <Story />
 
-        <div aria-hidden="true" className="overflow-hidden bg-marigold py-6 sm:py-8">
-          <p className="slide-words w-max font-display text-[clamp(3.5rem,11vw,9rem)] font-extrabold leading-none whitespace-nowrap">
-            Scan it. Split it. Settle it. Eat more momo. Scan it. Split it. Settle it.
-          </p>
-        </div>
+        <WordsBand />
 
         <section id="features" className="scroll-mt-18 bg-page px-4 py-16 sm:px-6 lg:py-28">
           <div className={wrap}>

@@ -104,7 +104,7 @@ export default function MoneyInput({
           onChange={handleRawChange}
           onBlur={handleBlur}
           placeholder={placeholder}
-          className="w-full rounded-2xl bg-transparent py-2 pr-4 text-lg font-bold text-ink placeholder:font-normal placeholder:text-[#6a7f76] focus:outline-none"
+          className="min-h-12 w-full rounded-2xl bg-transparent py-2 pr-4 text-lg font-bold text-ink placeholder:font-normal placeholder:text-[#6a7f76] focus:outline-none"
         />
       </div>
       {displayError ? (

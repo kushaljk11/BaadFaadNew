@@ -26,7 +26,7 @@ export default function AboutUs() {
         <section className="bg-marigold px-4 py-12 sm:px-6 lg:py-20">
           <div className={`${wrap} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
             <div>
-              <h1 className="text-[clamp(3rem,11vw,5rem)] leading-[0.95]! font-extrabold!">Built by Students. For real tables.</h1>
+              <h1 className="text-[clamp(2.1rem,7.7vw,3.5rem)] leading-[0.95]! font-extrabold!">Built by Students. For real tables.</h1>
               <p className="mt-6 max-w-xl text-lg">
                 From the halls of student innovation at College to every dining table in Nepal. We&apos;re redefining how shared moments are split fair.
               </p>

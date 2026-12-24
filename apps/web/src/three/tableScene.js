@@ -17,6 +17,9 @@ const ease = (p, a, b) => { const t = clamp((p - a) / (b - a)); return t * t * (
 const mix = (a, b, t) => a + (b - a) * t;
 const back = (t) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 
+/** Most pixels per point, from best to cheapest. */
+const SHARPNESS = [1.75, 1.35, 1];
+
 // Camera per chapter: x, y, z, then the height it looks at.
 const VIEWS = [[0, 5.4, 9.6, 0.65], [0, 3.7, 10.4, 1.15], [0, 3.5, 9.3, 1.6], [0, 8.6, 8.6, 0.2], [0, 4.4, 10, 0.85]];
 
@@ -131,9 +134,10 @@ export function createTableScene(canvas, { gentle = false } = {}) {
   const look = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
 
-  function resize(w, h, { x = 0, y = 0, zoom = 1, dpr = 1.75 } = {}) {
+  let level = 0;
+  function resize(w, h, { x = 0, y = 0, zoom = 1, } = {}) {
     frame = { w, h, x, y, zoom };
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dpr));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SHARPNESS[level]));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.zoom = zoom;
@@ -245,7 +249,24 @@ export function createTableScene(canvas, { gentle = false } = {}) {
     resize,
     draw,
     point: (x, y) => { target.x = x; target.y = y; },
-    lighten: () => { renderer.shadowMap.autoUpdate = false; resize(frame.w, frame.h, { ...frame, dpr: 1 }); },
+    /**
+     * Draw every chapter once, tiny and unseen, with a pause after each. Things
+     * that first appear later (coins, tags, confetti) then never cause a stutter.
+     */
+    warm: async () => {
+      await renderer.compileAsync(scene, camera);
+      renderer.setSize(32, 32, false);
+      for (const p of [0, 0.6, 1.5, 2.3, 2.7, 3, 3.4, 3.7, 4]) {
+        draw(p, 0);
+        await new Promise((next) => { setTimeout(next, 30); });
+      }
+      resize(frame.w, frame.h, frame);
+    },
+    /** One step cheaper: less sharp first, then shadows that stand still. */
+    lighten: () => {
+      if (level < SHARPNESS.length - 1) { level += 1; resize(frame.w, frame.h, frame); }
+      else renderer.shadowMap.autoUpdate = false;
+    },
     dispose: () => { pmrem.dispose(); scene.environment?.dispose(); scene.traverse((o) => { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); }); renderer.dispose(); },
   };
 }

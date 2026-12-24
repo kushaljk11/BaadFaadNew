@@ -47,7 +47,7 @@ export default function Contact() {
       <Topbar />
       <main className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:py-20">
         <section>
-          <h1 className="text-[clamp(3rem,11vw,5rem)] leading-[0.95]! font-extrabold!">Let&apos;s talk asap.</h1>
+          <h1 className="text-[clamp(2.1rem,7.7vw,3.5rem)] leading-[0.95]! font-extrabold!">Let&apos;s talk asap.</h1>
           <p className="mt-6 max-w-md text-lg text-muted">
             Have a burning question or just want to say hi? We&apos;re all ears and ready to help you level up.
           </p>

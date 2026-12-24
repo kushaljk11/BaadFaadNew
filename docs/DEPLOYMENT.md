@@ -89,7 +89,6 @@ Environment variables:
 ```env
 VITE_API_URL=<api>/api
 VITE_BASE_URL=<api>
-VITE_ENABLE_TAWK=true
 ```
 
 `vercel.json` already rewrites all routes to `index.html` for client-side routing.

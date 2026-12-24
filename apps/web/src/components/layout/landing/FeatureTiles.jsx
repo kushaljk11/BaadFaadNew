@@ -34,7 +34,7 @@ export default function FeatureTiles() {
       <Tile i={0} wide className="bg-leaf-dark text-white lg:col-span-3" title="Silent Split Mode" desc="Scan a single QR and everyone joins the room instantly. No typing numbers or search drama.">
         <span className="relative">
           <img src="/art/phone.webp" alt="" loading="lazy" className="h-60 w-auto" />
-          <span className="v-scan absolute inset-x-[-14%] top-1/2 h-1.5 rounded-full bg-marigold" />
+          <span className="v-scan absolute inset-x-[-14%] inset-y-0"><span className="block h-1.5 rounded-full bg-marigold" /></span>
         </span>
       </Tile>
 
@@ -51,7 +51,7 @@ export default function FeatureTiles() {
       </Tile>
 
       <Tile i={2} className="bg-marigold lg:col-span-2" title="Round-Off Logic" desc="Automatically rounds to the nearest Rs 10 so nobody has to deal with small-change drama.">
-        <span className="block h-[1em] overflow-hidden font-display text-[5.5rem] font-extrabold leading-none">
+        <span className="block h-[1em] overflow-hidden font-display text-[3.85rem] font-extrabold leading-none">
           <span className="v-roll block"><span className="block h-[1em]">847</span><span className="block h-[1em]">850</span></span>
         </span>
       </Tile>
