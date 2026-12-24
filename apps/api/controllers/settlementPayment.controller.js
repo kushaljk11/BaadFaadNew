@@ -46,7 +46,7 @@ export const createSettlementPayment = async (req, res) => {
     if (result.status === 'no-debt' || result.status === 'self-payment' || result.status === 'invalid-amount') {
       return sendResponse(res, 400, false, result.message);
     }
-    if (result.status === 'already-settled') {
+    if (result.status === 'already-settled' || result.status === 'unbalanced') {
       return sendResponse(res, 409, false, result.message);
     }
     if (result.status === 'exceeds-remaining') {

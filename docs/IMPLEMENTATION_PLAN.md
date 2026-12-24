@@ -197,7 +197,7 @@ This is the current design direction and must be checked against controller/UI b
 
 ### External sandbox/manual
 
-- Google OAuth, Gemini, Resend/Mailjet, eSewa, and Khalti.
+- Google OAuth, Gemini, nodemailer (Gmail), eSewa, and Khalti.
 - PWA install/update/offline/standalone/logout behavior.
 - Widths: 320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440.
 
@@ -289,7 +289,7 @@ Current completed work:
 Next exact task:
 
 1. Perform manual native install/update prompt verification on a physical device or Lighthouse-enabled environment.
-2. Verify external sandbox credentials for Google OAuth, Gemini OCR, email (Mailjet), eSewa, and Khalti against staging — document per-provider sandbox checklist results in this file.
+2. Verify external sandbox credentials for Google OAuth, Gemini OCR, email (Gmail SMTP), eSewa, and Khalti against staging — document per-provider sandbox checklist results in this file.
 3. When both items above are verified, close Phase 15 and Phase 20 and tag a release candidate.
 
 ---

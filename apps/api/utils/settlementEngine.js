@@ -310,3 +310,65 @@ export function enrichSettlementWithPayments(transfers = [], payments = []) {
     totalRemainingPaisa: totalRemainingPaisa.toString(),
   };
 }
+
+/**
+ * Turn a split's participant rows into settlement inputs. When nobody has been
+ * recorded as paying the merchant, exactly one person is assumed to have paid:
+ * the split's creator, or the first participant if the creator is not in it.
+ */
+export function settlementInputsOf({ createdBy, totalPaisa, participants }) {
+  const recorded = participants.some((row) => row.paidAmountPaisa > 0n);
+  const fallbackPayer = recorded ? null : participants.find((row) => row.userId === createdBy) || participants[0];
+  return participants.map((row) => ({
+    id: row.id,
+    name: row.displayName || (row.user || row.participant)?.name || 'Participant',
+    shareAmountPaisa: row.amountPaisa,
+    paidAmountPaisa: recorded ? row.paidAmountPaisa || 0n : row === fallbackPayer ? totalPaisa : 0n,
+  }));
+}
+
+/**
+ * Settlement including the repayment ledger.
+ *
+ * While every repayment matches a current obligation, those obligations are
+ * shown with their progress. If shares or payers changed after money moved (or
+ * someone overpaid), the old pairs no longer fit, so what is outstanding is
+ * recomputed from each person's balance after repayments. No repayment is lost.
+ */
+export function resolveSettlement(inputs, payments = []) {
+  const baseline = calculateSettlement(inputs);
+  const pair = (row) => `${row.fromParticipantId}_${row.toParticipantId}`;
+  const paidByPair = new Map();
+  for (const payment of payments) {
+    const row = paidByPair.get(pair(payment)) || { fromParticipantId: payment.fromParticipantId, toParticipantId: payment.toParticipantId, paisa: 0n };
+    row.paisa += BigInt(payment.amountPaisa);
+    paidByPair.set(pair(payment), row);
+  }
+  const dueByPair = new Map(baseline.transfers.map((t) => [pair(t), t.amountPaisa]));
+  if ([...paidByPair].every(([key, row]) => row.paisa <= (dueByPair.get(key) ?? 0n))) {
+    return { participants: baseline.participants, ...enrichSettlementWithPayments(baseline.transfers, payments) };
+  }
+
+  const moved = new Map();
+  for (const row of paidByPair.values()) {
+    moved.set(row.fromParticipantId, (moved.get(row.fromParticipantId) || 0n) + row.paisa);
+    moved.set(row.toParticipantId, (moved.get(row.toParticipantId) || 0n) - row.paisa);
+  }
+  const adjusted = calculateSettlement(inputs.map((row) => ({ ...row, paidAmountPaisa: row.paidAmountPaisa + (moved.get(row.id) || 0n) })));
+  const names = new Map(inputs.map((row) => [row.id, row.name]));
+  const rows = new Map();
+  for (const { paisa, ...ids } of paidByPair.values()) rows.set(pair(ids), { ...ids, amountPaisa: paisa });
+  for (const t of adjusted.transfers) {
+    const row = rows.get(pair(t));
+    if (row) row.amountPaisa += t.amountPaisa;
+    else rows.set(pair(t), { fromParticipantId: t.fromParticipantId, toParticipantId: t.toParticipantId, amountPaisa: t.amountPaisa });
+  }
+  const transfers = [...rows.values()].map((row) => ({ ...row, fromName: names.get(row.fromParticipantId), toName: names.get(row.toParticipantId) }));
+  // Net balances become what is still outstanding after repayments.
+  const net = new Map(adjusted.participants.map((row) => [row.id, row]));
+  const participants = baseline.participants.map((row) => {
+    const { netBalance, netBalancePaisa, status } = net.get(row.id);
+    return { ...row, netBalance, netBalancePaisa, status };
+  });
+  return { participants, ...enrichSettlementWithPayments(transfers, payments) };
+}

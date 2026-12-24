@@ -64,9 +64,9 @@ export default function Settlement() {
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
   const currentUserId = normalizeId(storedUser?._id || storedUser?.id || "");
-  const currentUserName = storedUser?.name || "";
 
   const breakdown = useMemo(() => split?.breakdown || [], [split?.breakdown]);
+  const myRowId = currentUserId ? normalizeId(breakdown.find((b) => normalizeId(b.user) === currentUserId)?._id) : "";
   const settlements = useMemo(() => split?.settlement || [], [split?.settlement]);
   const paymentHistory = useMemo(() => split?.settlementPayments || [], [split?.settlementPayments]);
 
@@ -88,7 +88,7 @@ export default function Settlement() {
       }
     } catch (err) {
       console.error("Failed to load group settlement data:", err);
-      toast.error("Failed to load settlement data");
+      toast.error("Failed to load settlement data", { id: "load-settlement" });
     } finally {
       setLoading(false);
     }
@@ -99,7 +99,7 @@ export default function Settlement() {
   }, [groupId, fetchGroupAndSplit]);
 
   // Real-time synchronization: join the group room and refetch on this split's events.
-  useSplitEvents(groupId, split?._id || group?.splitId || null, fetchGroupAndSplit);
+  useSplitEvents(groupId, split?._id || group?.splitId || null, fetchGroupAndSplit, { poll: true });
 
   // Settlement-specific financial totals
   const totalExpense = split?.summary?.totalExpense ?? (split?.totalAmount || 0);
@@ -108,7 +108,7 @@ export default function Settlement() {
   const totalRemaining = split?.summary?.totalRemaining ?? 0;
   const isFullySettled = split?.isFullySettled || (totalToSettle > 0 && totalRemaining === 0);
 
-  const settlementPct = totalToSettle > 0
+  const settlementPct = split?.settlementError ? 0 : totalToSettle > 0
     ? Math.min(100, Math.round((totalReimbursed / totalToSettle) * 100))
     : 100;
 
@@ -297,10 +297,11 @@ export default function Settlement() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => window.print()}
               className="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-zinc-100"
             >
               <FaFileExport className="text-xs" aria-hidden="true" />
-              Export PDF
+              Print / Save PDF
             </button>
             <button
               type="button"
@@ -312,6 +313,12 @@ export default function Settlement() {
             </button>
           </div>
         </div>
+
+        {split?.settlementError && (
+          <p role="alert" className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800">
+            {split.settlementError}. The host needs to correct the split before anyone pays.
+          </p>
+        )}
 
         {/* Fully Settled Celebration Banner */}
         {isFullySettled && (
@@ -404,7 +411,7 @@ export default function Settlement() {
             </span>
           </div>
 
-          {settlements.length === 0 ? (
+          {settlements.length === 0 && !split?.settlementError ? (
             <div className="rounded-2xl bg-zinc-50 border border-zinc-100 py-8 text-center text-sm text-slate-500">
               🎉 All balances are settled! No further reimbursement transfers are required.
             </div>
@@ -412,14 +419,10 @@ export default function Settlement() {
             <div className="space-y-3.5">
               {settlements.map((s, idx) => {
                 const isDebtor =
-                  currentUserId &&
-                  (normalizeId(s.fromParticipantId) === currentUserId ||
-                    (currentUserName && s.fromName?.toLowerCase() === currentUserName.toLowerCase()));
+                  Boolean(myRowId) && normalizeId(s.fromParticipantId) === myRowId;
 
                 const isCreditor =
-                  currentUserId &&
-                  (normalizeId(s.toParticipantId) === currentUserId ||
-                    (currentUserName && s.toName?.toLowerCase() === currentUserName.toLowerCase()));
+                  Boolean(myRowId) && normalizeId(s.toParticipantId) === myRowId;
 
                 const canRecordPayment = isGroupHost || isCreditor;
                 const isPaid = s.status === "PAID" || s.remainingAmount <= 0;

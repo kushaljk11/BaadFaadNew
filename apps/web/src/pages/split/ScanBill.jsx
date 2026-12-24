@@ -27,6 +27,8 @@ import api from "../../config/config";
 import { useAuth } from "../../context/authState";
 import useSessionSocket, { emitItemsUpdate, emitHostNavigate } from "../../hooks/useSessionSocket";
 import { formatNPR } from "../../utills/formatNPR";
+import { useWaitForBill } from "../../hooks/useAutoRefresh";
+import BillItemRow from "../../components/split/BillItemRow";
 import MoneyInput from "../../components/common/MoneyInput";
 import LoadingButton from "../../components/common/LoadingButton";
 import { queryParam, buildPath } from "../../utills/helper";
@@ -148,7 +150,13 @@ export default function ScanBill() {
               `User`;
             return { id: String(id), name };
           });
-          setParticipantsList(normalized);
+          let people = normalized;
+          try {
+            // The split also lists friends without an account.
+            const rows = (await api.get(`/splits/${splitId}`)).data?.split?.breakdown || [];
+            if (rows.length) people = rows.map((b) => ({ id: String(b.user?._id || b.participant?._id || b._id), name: b.name || "Participant" }));
+          } catch { /* members are enough */ }
+          setParticipantsList(people);
           const currentUserId = String(user?._id || user?.id || "");
           const creatorId = String(grp.createdBy?._id || grp.createdBy || "");
           setIsHost(creatorId === currentUserId);
@@ -176,7 +184,7 @@ export default function ScanBill() {
         setIsHost(String(split?.createdBy || "") === currentUserId);
         // People to assign items to: live session members (the split's
         // breakdown is empty until the bill is saved).
-        let people = (split?.breakdown || []).map((b) => ({ id: String(b.user?._id || b._id), name: b.name || "Participant" }));
+        let people = (split?.breakdown || []).map((b) => ({ id: String(b.user?._id || b.participant?._id || b._id), name: b.name || "Participant" }));
         if (sessionId) {
           try {
             const sessionRes = await api.get(`/session/${sessionId}`);
@@ -227,6 +235,9 @@ export default function ScanBill() {
   );
 
   useSessionSocket(roomId, onParticipantJoined, onHostNavigate, onItemsUpdate);
+  useWaitForBill(splitId, !hostLoading && !isHost, () =>
+    navigate(buildPath("/split/breakdown", { splitId, sessionId, type, groupId }))
+  );
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -330,10 +341,26 @@ export default function ScanBill() {
     }
   };
 
-  const handleRemoveManualItem = (index) => {
-    const updated = manualItems.filter((_, idx) => idx !== index);
+  // `item` replaces the line at `index`; leave it out to remove the line.
+  const replaceAt = (items, index, item) => items.flatMap((row, idx) => (idx === index ? (item ? [item] : []) : [row]));
+
+  const handleManualItem = (index, item) => {
+    const updated = replaceAt(manualItems, index, item);
     setManualItems(updated);
     if (roomId) emitItemsUpdate(roomId, scannedData, updated);
+  };
+
+  const updateScanned = (next) => {
+    setScannedData(next);
+    if (roomId) emitItemsUpdate(roomId, next, manualItems);
+  };
+
+  // Correcting a line moves the total with it, so charges and discounts stay as printed.
+  const handleScannedItem = (index, item) => {
+    const items = replaceAt(scannedData.items, index, item);
+    const change = (item?.price || 0) - scannedData.items[index].price;
+    const total = items.length ? Math.max(0, Math.round((scannedData.total + change) * 100) / 100) : 0;
+    updateScanned({ ...scannedData, items, total });
   };
 
   // Receipts printed in Nepal usually add 13% VAT and a 10% service charge on
@@ -344,12 +371,29 @@ export default function ScanBill() {
   const extraCharges = scannedData?.total
     ? Math.round((Number(scannedData.total) - scannedItemsSum) * 100) / 100
     : 0;
+  const discount = extraCharges < -0.009 ? -extraCharges : 0;
   const chargeItems = extraCharges > 0.009
     ? [{ name: "VAT & service charge", price: extraCharges, quantity: 1, unitPrice: extraCharges, isCharge: true }]
     : [];
   const allItemsList = [...(scannedData?.items || []), ...chargeItems, ...manualItems];
-  const billTotal = Math.round(allItemsList.reduce((sum, item) => sum + (Number(item.price) || 0), 0) * 100) / 100;
+  const billTotal = Math.round((allItemsList.reduce((sum, item) => sum + (Number(item.price) || 0), 0) - discount) * 100) / 100;
   const hasItems = allItemsList.length > 0;
+  const adjustment = discount
+    ? { name: "Discount", price: -discount }
+    : chargeItems[0];
+
+  // Hand "Assign To" choices to the breakdown screen, keyed by receipt line.
+  const rememberAssignments = (id) => {
+    const assignments = Object.fromEntries(
+      allItemsList.flatMap((item, index) => (item.assigned?.length ? [[index, item.assigned]] : []))
+    );
+    try {
+      if (Object.keys(assignments).length) {
+        localStorage.setItem(`itemAssignments:${id}`, JSON.stringify(assignments));
+        localStorage.setItem(`splitMethod:${id}`, "item_based");
+      } else localStorage.removeItem(`itemAssignments:${id}`);
+    } catch { /* storage unavailable */ }
+  };
 
   const handleContinue = async () => {
     if (!hasItems) {
@@ -387,6 +431,7 @@ export default function ScanBill() {
         });
 
         localStorage.setItem("currentSplit", JSON.stringify(updateRes.data.split));
+        rememberAssignments(splitId);
         const targetPath = buildPath("/split/breakdown", { splitId, sessionId, type, groupId });
 
         if (roomId) {
@@ -403,6 +448,7 @@ export default function ScanBill() {
         });
 
         localStorage.setItem("currentSplit", JSON.stringify(splitRes.data.split));
+        rememberAssignments(splitRes.data.split._id);
         navigate(
           buildPath("/split/breakdown", { splitId: splitRes.data.split._id, sessionId, type: type || "direct", groupId })
         );
@@ -428,12 +474,12 @@ export default function ScanBill() {
           <p className="mt-0.5 text-xs text-slate-500">
             {isHost
               ? "Take a photo of the receipt or type dishes manually."
-              : "The host is setting up the bill. Items appear live on your screen."}
+              : "The host is setting up the bill. You will move on automatically once it is saved."}
           </p>
           {!isHost && !hostLoading && (
             <div className="mt-3 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
               <FaLock className="text-amber-500 text-xs shrink-0" />
-              <span>Host is adding items. Your screen synchronizes live.</span>
+              <span>Only the host can add items.</span>
             </div>
           )}
         </div>
@@ -536,25 +582,32 @@ export default function ScanBill() {
                     {scannedData.restaurant}
                   </p>
                   {scannedData.items.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between rounded-xl bg-white p-3 border border-zinc-200 text-xs"
-                    >
-                      <span className="font-semibold text-slate-800">{item.name}</span>
-                      <span className="font-semibold text-slate-900">
-                        {formatNPR(item.price)}
+                    <BillItemRow
+                      key={`${idx}-${item.name}`}
+                      item={item}
+                      editable={isHost}
+                      onChange={(next) => handleScannedItem(idx, next)}
+                      onRemove={() => handleScannedItem(idx)}
+                    />
+                  ))}
+                  {adjustment && (
+                    <div className="flex items-center justify-between rounded-xl bg-amber-50 p-3 border border-amber-200 text-xs font-semibold text-amber-900">
+                      <span>{adjustment.name}</span>
+                      <span className="flex items-center gap-1">
+                        {formatNPR(adjustment.price)}
+                        {isHost && (
+                          <button
+                            type="button"
+                            onClick={() => updateScanned({ ...scannedData, total: Math.round(scannedItemsSum * 100) / 100 })}
+                            aria-label={`Remove ${adjustment.name}`}
+                            className="p-1.5 rounded-lg hover:bg-amber-100 cursor-pointer"
+                          >
+                            <FaTrash className="text-xs" />
+                          </button>
+                        )}
                       </span>
                     </div>
-                  ))}
-                  {chargeItems.map((item) => (
-                    <div
-                      key="charges"
-                      className="flex items-center justify-between rounded-xl bg-amber-50 p-3 border border-amber-200 text-xs"
-                    >
-                      <span className="font-semibold text-amber-900">{item.name}</span>
-                      <span className="font-semibold text-amber-900">{formatNPR(item.price)}</span>
-                    </div>
-                  ))}
+                  )}
                 </div>
               )}
 
@@ -565,29 +618,13 @@ export default function ScanBill() {
                     Manual Items
                   </p>
                   {manualItems.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between rounded-xl bg-white p-3 border border-zinc-200 text-xs"
-                    >
-                      <div className="min-w-0 pr-2">
-                        <span className="font-semibold text-slate-800">{item.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-semibold text-slate-900">
-                          {formatNPR(item.price)}
-                        </span>
-                        {isHost && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveManualItem(idx)}
-                            className="p-1.5 text-slate-500 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors"
-                            aria-label="Remove item"
-                          >
-                            <FaTrash className="text-xs" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                    <BillItemRow
+                      key={`${idx}-${item.name}`}
+                      item={item}
+                      editable={isHost}
+                      onChange={(next) => handleManualItem(idx, next)}
+                      onRemove={() => handleManualItem(idx)}
+                    />
                   ))}
                 </div>
               )}

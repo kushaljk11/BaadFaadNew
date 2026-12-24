@@ -30,7 +30,7 @@ const AuthCallback = () => {
         window.history.replaceState(null, '', window.location.pathname);
 
         if (token && userJson) {
-          const user = JSON.parse(decodeURIComponent(userJson));
+          const user = JSON.parse(userJson);
           const pendingFullName = localStorage.getItem('pendingFullName');
           const mergedUser = pendingFullName
             ? { ...user, name: pendingFullName }

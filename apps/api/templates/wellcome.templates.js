@@ -1,8 +1,9 @@
 /**
  * @file templates/wellcome.templates.js
  * @description Branded HTML welcome email sent to new users after sign-up.
- * Returns { subject, text, html } ready for Mailjet.
+ * Returns { subject, text, html }.
  */
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 /** BaadFaad brand colour palette for email templates. */
 const BRAND_COLORS = {
@@ -40,7 +41,7 @@ export const createWelcomeTemplate = ({
 			</tr>
 			<tr>
 				<td style="padding:24px;line-height:1.6;">
-					<p style="margin:0 0 12px;font-size:16px;">Hi ${name},</p>
+					<p style="margin:0 0 12px;font-size:16px;">Hi ${escapeHtml(name)},</p>
 					<p style="margin:0 0 12px;color:${BRAND_COLORS.textMuted};">
 						Your account is ready. You can now create groups, split expenses, and keep everyone on the same page without awkward money follow-ups.
 					</p>
@@ -48,7 +49,7 @@ export const createWelcomeTemplate = ({
 						<p style="margin:0;font-size:14px;color:${BRAND_COLORS.textMuted};">Quick Start</p>
 						<p style="margin:6px 0 0;font-size:15px;color:${BRAND_COLORS.textDark};">Create a session → Add participants → Upload bill → Split instantly.</p>
 					</div>
-					<a href="${loginLink}" style="display:inline-block;margin-top:8px;background:${BRAND_COLORS.primaryDark};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:700;">
+					<a href="${escapeHtml(loginLink)}" style="display:inline-block;margin-top:8px;background:${BRAND_COLORS.primaryDark};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:700;">
 						Go to Dashboard
 					</a>
 					<p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Thanks for joining. Let’s split bills, not friendships.</p>

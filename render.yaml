@@ -53,15 +53,9 @@ services:
         sync: false
       - key: KHALTI_VERIFICATION_URL
         sync: false
-      - key: MAIL_PROVIDER
-        value: mailjet
       - key: MAIL_FROM_EMAIL
         sync: false
       - key: CONTACT_EMAIL
-        sync: false
-      - key: MAILJET_API_KEY
-        sync: false
-      - key: MAILJET_SECRET_KEY
         sync: false
       - key: EMAIL_USER
         sync: false

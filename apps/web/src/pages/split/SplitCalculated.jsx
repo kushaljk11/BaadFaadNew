@@ -9,7 +9,7 @@
  *
  * @module pages/split/SplitCalculated
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import SideBar from "../../components/layout/Dashboard/SideBar";
 import TopBar from "../../components/layout/Dashboard/TopBar";
@@ -46,7 +46,8 @@ export default function SplitCalculated() {
   const [cleanRoundMode, setCleanRoundMode] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState("esewa");
   const [tags, setTags] = useState(["Dinner", "Fuel", "Night Out", "Movies", "Travel"]);
-  const [selectedTags, setSelectedTags] = useState(["Dinner"]);
+  const [selectedTags, setSelectedTags] = useState([]);
+  const tagsLoadedRef = useRef(false);
   const [showAddTag, setShowAddTag] = useState(false);
   const [newTag, setNewTag] = useState("");
   const [finishing, setFinishing] = useState(false);
@@ -66,10 +67,18 @@ export default function SplitCalculated() {
     try {
       if (splitId) {
         const splitRes = await api.get(`/splits/${splitId}`);
-        setSplit(splitRes.data.split);
+        const latest = splitRes.data.split;
+        setSplit(latest);
+        // Tags are stored as the split's note, which the dashboard shows.
+        if (!tagsLoadedRef.current) {
+          tagsLoadedRef.current = true;
+          const saved = String(latest?.notes || "").split(",").map((tag) => tag.trim()).filter(Boolean);
+          setSelectedTags(saved);
+          setTags((current) => [...new Set([...current, ...saved])]);
+        }
       }
     } catch {
-      toast.error("Failed to load split data");
+      toast.error("Failed to load split data", { id: "load-split" });
     }
   }, [splitId]);
 
@@ -134,15 +143,8 @@ export default function SplitCalculated() {
   const settlements = split?.settlement || [];
 
   // Find my participant entry
-  const myEntry = breakdown.find((b) => {
-    const pId = normalizeId(b.participantId);
-    const uId = normalizeId(b.user);
-    const rawId = normalizeId(b._id || b.id);
-    return (
-      (currentUserId && (pId === currentUserId || uId === currentUserId || rawId === currentUserId)) ||
-      (user?.name && b.name && b.name.toLowerCase() === user.name.toLowerCase())
-    );
-  });
+  const myEntry = currentUserId ? breakdown.find((b) => normalizeId(b.user) === currentUserId) : undefined;
+  const myRowId = normalizeId(myEntry?._id);
 
   const myShare = myEntry ? (cleanRoundMode ? Math.round(myEntry.amount / 10) * 10 : myEntry.amount) : 0;
   // merchantContribution = what this person paid the restaurant;
@@ -190,18 +192,25 @@ export default function SplitCalculated() {
   const settledCount = participants.filter((p) => p.balanceDue <= 0).length;
   const pendingCount = participants.length - settledCount;
 
-  const handleToggleTag = (tag) => {
-    if (selectedTags.includes(tag)) {
-      setSelectedTags(selectedTags.filter((t) => t !== tag));
-    } else {
-      setSelectedTags([...selectedTags, tag]);
+  const saveTags = async (next) => {
+    const before = selectedTags;
+    setSelectedTags(next);
+    try {
+      await api.put(`/splits/${splitId}`, { notes: next.join(", ") });
+    } catch {
+      setSelectedTags(before);
+      toast.error("Could not save tags");
     }
   };
 
+  const handleToggleTag = (tag) =>
+    saveTags(selectedTags.includes(tag) ? selectedTags.filter((t) => t !== tag) : [...selectedTags, tag]);
+
   const handleAddNewTag = () => {
-    if (newTag.trim() && !tags.includes(newTag.trim())) {
-      setTags([...tags, newTag.trim()]);
-      setSelectedTags([...selectedTags, newTag.trim()]);
+    const tag = newTag.replace(/,/g, " ").trim();
+    if (tag && !tags.includes(tag)) {
+      setTags([...tags, tag]);
+      saveTags([...selectedTags, tag]);
       setNewTag("");
       setShowAddTag(false);
     }
@@ -371,6 +380,7 @@ export default function SplitCalculated() {
           </div>
 
           {/* Tag This Outing */}
+          {isHost && (
           <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
             <div className="mb-4 flex items-center gap-2">
               <FaReceipt className="text-slate-500" />
@@ -431,6 +441,8 @@ export default function SplitCalculated() {
               )}
             </div>
           </div>
+
+          )}
 
           {/* Your Summary Card */}
           <div className="mb-6 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:rounded-3xl md:p-6">
@@ -566,7 +578,11 @@ export default function SplitCalculated() {
               </span>
             </div>
 
-            {settlements.length === 0 ? (
+            {split?.settlementError ? (
+              <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">
+                {split.settlementError}. The host needs to correct the split.
+              </p>
+            ) : settlements.length === 0 ? (
               <div className="rounded-xl bg-zinc-50 border border-zinc-100 py-6 text-center text-sm text-slate-500">
                 🎉 Everyone has contributed exactly their share! No transfers needed.
               </div>
@@ -574,13 +590,9 @@ export default function SplitCalculated() {
               <div className="space-y-2.5">
                 {settlements.map((s, idx) => {
                   const isUserPayer =
-                    currentUserId &&
-                    (normalizeId(s.fromParticipantId) === currentUserId ||
-                      (user?.name && s.fromName?.toLowerCase() === user.name.toLowerCase()));
+                    Boolean(myRowId) && normalizeId(s.fromParticipantId) === myRowId;
                   const isUserReceiver =
-                    currentUserId &&
-                    (normalizeId(s.toParticipantId) === currentUserId ||
-                      (user?.name && s.toName?.toLowerCase() === user.name.toLowerCase()));
+                    Boolean(myRowId) && normalizeId(s.toParticipantId) === myRowId;
 
                   return (
                     <div

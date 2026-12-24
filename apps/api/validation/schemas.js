@@ -38,13 +38,15 @@ const splitEntry = z.object({
   name: z.string().trim().max(100).optional(), email: z.union([email, z.literal('')]).optional(), amount: nonNegativeMoney.optional(), percentage: z.coerce.number().min(0).max(100).optional(),
   items: z.array(z.object({ receiptItemId: uuid.optional(), _id: uuid.optional(), itemName: z.string().max(200).optional(), name: z.string().max(200).optional(), itemPrice: nonNegativeMoney.optional(), price: nonNegativeMoney.optional(), totalPrice: nonNegativeMoney.optional(), amount: nonNegativeMoney.optional(), quantity: z.coerce.number().positive().max(100000).optional() })).max(500).optional(),
 }).passthrough();
-export const splitCreateBody = z.object({ receiptId: uuid.optional(), splitType: z.enum(['equal', 'percentage', 'custom', 'item_based']).optional(), participants: z.array(splitEntry).max(100).optional(), breakdown: z.array(splitEntry).max(100).optional(), name: z.string().trim().max(100).optional(), totalAmount: nonNegativeMoney.optional() });
+const contribution = z.object({ participantId: uuid, amount: nonNegativeMoney });
+export const contributionsBody = z.object({ contributions: z.array(contribution).max(100) });
+export const splitCreateBody = z.object({ contributions: z.array(contribution).max(100).optional(), receiptId: uuid.optional(), splitType: z.enum(['equal', 'percentage', 'custom', 'item_based']).optional(), participants: z.array(splitEntry).max(100).optional(), breakdown: z.array(splitEntry).max(100).optional(), name: z.string().trim().max(100).optional(), totalAmount: nonNegativeMoney.optional() });
 export const splitUpdateBody = z.object({ receiptId: uuid.optional(), totalAmount: nonNegativeMoney.optional(), splitType: z.enum(['equal', 'percentage', 'custom', 'item_based']).optional(), breakdown: z.array(splitEntry).max(100).optional(), status: z.enum(['pending', 'calculated', 'finalized', 'cancelled']).optional(), notes: z.string().max(2000).optional(), sessionId: uuid.optional() });
 export const participantPaymentBody = z.object({ amountPaid: nonNegativeMoney.optional(), paymentStatus: z.enum(['unpaid', 'partial', 'paid']).optional(), enforceHighestPayer: z.boolean().optional() }).refine((body) => body.amountPaid !== undefined || body.paymentStatus !== undefined, 'Payment amount or status is required');
 
 export const paymentInitiateBody = z.object({ amount: positiveMoney, productId: shortText(200), paymentGateway: z.enum(['esewa', 'khalti']), customerPhone: z.string().trim().max(30).optional(), productName: z.string().trim().max(200).optional(), splitId: uuid.optional() });
 export const paymentStatusBody = z.object({ product_id: shortText(200), pidx: z.string().trim().max(300).nullish() });
-export const nudgeSendBody = z.object({ splitParticipantId: uuid, currency: z.string().trim().max(3).optional(), dueDate: z.string().trim().max(100).optional(), payLink: z.url().max(2000).optional() });
+export const nudgeSendBody = z.object({ splitParticipantId: uuid, currency: z.string().trim().max(3).optional(), dueDate: z.string().trim().max(100).optional() });
 export const summaryBody = z.object({ splitId: uuid });
 export const nudgeStatusBody = z.object({ status: z.enum(['pending', 'sent', 'failed', 'acknowledged']) });
 export const mailBody = z.object({ subject: z.string().max(200).optional(), text: z.string().trim().min(1).max(10000) });

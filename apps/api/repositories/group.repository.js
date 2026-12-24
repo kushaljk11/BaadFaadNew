@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
-import { allocateEvenly, fromPaisa, toPaisa } from '../utils/money.js';
 import { consumeInvitation } from '../utils/invitation.js';
-import { reconcileSplitParticipants } from './split.repository.js';
+import { syncSplitMembers } from './split.repository.js';
 
 const userDto = (user) => user && ({
   _id: user.id, id: user.id, name: user.name, fullName: user.name,
@@ -44,20 +43,33 @@ async function withOwner(prisma, group) {
   return { ...group, owner };
 }
 
+/** The group a live session already created for this split, if any. */
+export async function findGroupIdForSplit(splitId, ownerId) {
+  const group = await getPrisma().group.findFirst({ where: { splitId, createdBy: ownerId }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+  return group?.id || null;
+}
+
+/** Creates the group, or completes the existing one when `id` already exists. */
 export async function createGroupRecord({ id = randomUUID(), name, description, createdBy, memberIds, defaultCurrency, image, splitId, sessionId, qrCode, invitation }) {
   const prisma = getPrisma();
   const uniqueMembers = [...new Set([createdBy, ...memberIds])];
   const group = await prisma.$transaction(async (tx) => {
-    const created = await tx.group.create({
-      data: {
-        id, name, description, createdBy, members: uniqueMembers, defaultCurrency, image,
-        splitId: splitId || null, sessionId: sessionId || null, qrCode,
-        relationalMembers: {
-          create: uniqueMembers.map((userId) => ({ userId, role: userId === createdBy ? 'OWNER' : 'MEMBER' })),
-        },
-      },
-      include: includeMembers,
-    });
+    const existing = await tx.group.findUnique({ where: { id } });
+    const fields = {
+      name, description, defaultCurrency, image, qrCode, isActive: true,
+      splitId: splitId || null, sessionId: sessionId || existing?.sessionId || null,
+      members: [...new Set([...(existing?.members || []), ...uniqueMembers])],
+    };
+    if (existing) await tx.group.update({ where: { id }, data: fields });
+    else await tx.group.create({ data: { id, createdBy, ...fields } });
+    for (const userId of uniqueMembers) {
+      await tx.groupMember.upsert({
+        where: { groupId_userId: { groupId: id, userId } },
+        create: { groupId: id, userId, role: userId === createdBy ? 'OWNER' : 'MEMBER' },
+        update: { removedAt: null },
+      });
+    }
+    const created = await tx.group.findUnique({ where: { id }, include: includeMembers });
     if (invitation) await tx.invitation.create({ data: {
       type: 'GROUP', tokenHash: invitation.tokenHash, createdById: createdBy,
       groupId: id, expiresAt: invitation.expiresAt, maxUses: invitation.maxUses || 0,
@@ -71,7 +83,7 @@ export async function listGroupsForUser(userId, options = {}) {
   const prisma = getPrisma();
   const page = options.page || 1;
   const limit = options.limit || 20;
-  const where = { OR: [{ createdBy: userId }, { relationalMembers: { some: { userId, removedAt: null } } }] };
+  const where = { isActive: true, OR: [{ createdBy: userId }, { relationalMembers: { some: { userId, removedAt: null } } }] };
   const [groups, total] = await prisma.$transaction([prisma.group.findMany({
     where,
     include: includeMembers,
@@ -137,42 +149,16 @@ export async function removeGroupMember({ groupId, ownerId, userId }) {
     if (!member || member.removedAt) return 'not-member';
     await tx.groupMember.update({ where: { groupId_userId: { groupId, userId } }, data: { removedAt: new Date() } });
     await tx.group.update({ where: { id: groupId }, data: { members: group.members.filter((id) => id !== userId) } });
+    // They may also be in the split's live session; leaving means leaving both.
+    if (group.splitId) await tx.sessionParticipant.updateMany({ where: { userId, leftAt: null, session: { splitId: group.splitId } }, data: { leftAt: new Date() } });
     return 'removed';
   });
   return { status, group: status === 'removed' ? await findGroupForUser({ id: groupId, userId: ownerId }) : null };
 }
 
+/** Re-share the group's split after its membership changed. Returns the split id if it changed. */
 export async function recalculateGroupSplit(groupId) {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
-    const group = await tx.group.findUnique({ where: { id: groupId }, include: includeMembers });
-    if (!group?.splitId || !group.relationalMembers.length) return null;
-    const split = await tx.split.findUnique({ where: { id: group.splitId } });
-    if (!split) return null;
-    const totalPaisa = split.totalPaisa ?? toPaisa(split.totalAmount);
-    const allocations = allocateEvenly(totalPaisa, group.relationalMembers.map((member) => member.userId));
-    const amountMap = new Map(allocations.map((row) => [row.key, row.amountPaisa]));
-    const breakdown = group.relationalMembers.map((member, index) => ({
-      user: member.userId,
-      name: member.user.name,
-      email: member.user.email,
-      amount: Number(fromPaisa(amountMap.get(member.userId))),
-      amountPaid: 0,
-      paymentStatus: 'unpaid',
-      percentage: Math.round((10000 / group.relationalMembers.length)) / 100,
-      items: [],
-    }));
-    await tx.split.update({ where: { id: split.id }, data: { totalPaisa, breakdown, status: 'calculated', calculatedAt: new Date() } });
-    const keepIds = [];
-    for (const [sortOrder, member] of group.relationalMembers.entries()) {
-      const saved = await tx.splitParticipant.upsert({
-        where: { splitId_userId: { splitId: split.id, userId: member.userId } },
-        create: { splitId: split.id, userId: member.userId, displayName: member.user.name, email: member.user.email, amountPaisa: amountMap.get(member.userId), sortOrder },
-        update: { displayName: member.user.name, email: member.user.email, amountPaisa: amountMap.get(member.userId), sortOrder },
-      });
-      keepIds.push(saved.id);
-    }
-    await reconcileSplitParticipants(tx, split.id, keepIds, totalPaisa);
-    return split.id;
-  });
+  const group = await getPrisma().group.findUnique({ where: { id: groupId }, select: { splitId: true } });
+  if (!group?.splitId) return null;
+  return (await syncSplitMembers(group.splitId)) ? group.splitId : null;
 }

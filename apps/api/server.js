@@ -20,8 +20,8 @@ import './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
-import dns from 'node:dns';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer } from 'http';
@@ -80,7 +80,8 @@ const IS_VERCEL = Boolean(process.env.VERCEL);
 
 // Initialize Socket.IO
 if (!IS_VERCEL) initSocket(httpServer);
-if (IS_VERCEL) app.set('trust proxy', 1); // correct client IPs for rate limiting
+// Vercel and Render both sit behind one proxy; trust it so rate limits see real client IPs.
+if (IS_VERCEL || process.env.RENDER) app.set('trust proxy', 1);
 
 // Configure CORS for the frontend. `FRONTEND_URL` may be a single origin
 // or a comma-separated list of origins.
@@ -103,9 +104,20 @@ if (process.env.NODE_ENV === 'production') {
 }
 app.use(express.json({ limit: '10mb' }));
 
-const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false });
+// Signed-in people are limited individually, not per IP: a whole table often
+// shares one Wi-Fi address, and their screens refresh themselves.
+const verifiedUserId = (req) => {
+  if (req.user?.id) return req.user.id;
+  try { return jwt.verify(req.get('authorization')?.replace(/^Bearer /, ''), process.env.JWT_SECRET).id; } catch { return null; }
+};
+const keyGenerator = (req) => {
+  const id = verifiedUserId(req);
+  return id ? `user:${id}` : ipKeyGenerator(req.ip);
+};
+const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, keyGenerator, limit: (req) => (verifiedUserId(req) ? 1500 : 300), standardHeaders: 'draft-8', legacyHeaders: false });
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
-const expensiveLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+const nudgeLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, keyGenerator, skip: (req) => req.method === 'GET', standardHeaders: 'draft-8', legacyHeaders: false });
+const expensiveLimiter = rateLimit({ keyGenerator, windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
 const mailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false });
 app.use('/api', apiLimiter);
 
@@ -129,7 +141,7 @@ app.get('/health/ready', async (_req, res) => {
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/participants', protectStrict, participantRoutes);
 app.use('/api/mail', mailLimiter, mailRoutes);
-app.use('/api/nudge', protectStrict, nudgeRoutes);
+app.use('/api/nudge', protectStrict, nudgeLimiter, nudgeRoutes);
 app.use('/api/groups', protectStrict, groupRoutes);
 app.use('/api/splits', protectStrict, splitRoutes);
 app.use('/api/receipts', protectStrict, receiptRoutes);

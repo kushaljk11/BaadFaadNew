@@ -60,7 +60,6 @@ export default function SplitBreakdown() {
   const [searchParams] = useSearchParams();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [split, setSplit] = useState(null);
-  const [session, setSession] = useState(null);
   const [groupMembers, setGroupMembers] = useState([]);
   const [notifying, setNotifying] = useState(false);
   const [settlingId, setSettlingId] = useState(null);
@@ -114,7 +113,7 @@ export default function SplitBreakdown() {
         return latestSplit;
       }
     } catch {
-      toast.error("Failed to load split data");
+      toast.error("Failed to load split data", { id: "load-split" });
     }
     return null;
   }, [splitId]);
@@ -131,9 +130,11 @@ export default function SplitBreakdown() {
           setGroupMembers(members);
 
           const currentBreakdown = (latestSplit && latestSplit.breakdown) || [];
+          const listed = new Set(currentBreakdown.map((b) => String(b.user?._id || "")));
           const ensureKey = `${splitId}:${groupId}`;
           if (
-            members.length > currentBreakdown.length &&
+            latestSplit?.status !== "finalized" &&
+            members.some((m) => !listed.has(String(m._id || m.id || m))) &&
             !ensureMembersRequestedRef.current.has(ensureKey)
           ) {
             try {
@@ -148,21 +149,14 @@ export default function SplitBreakdown() {
       } catch (e) {
         console.warn("Failed to load group members", e);
       }
-
-      try {
-        if (sessionId) {
-          const sessionRes = await api.get(`/session/${sessionId}`);
-          setSession(sessionRes.data);
-        }
-      } catch {
-        toast.error("Failed to load session data");
-      }
     };
     fetchData();
-  }, [splitId, sessionId, type, groupId, fetchSplit]);
+  }, [splitId, type, groupId, fetchSplit]);
 
   // The host is the split's creator.
   const isHost = Boolean(currentUserId && split?.createdBy) && String(split.createdBy) === String(currentUserId);
+  // A finalized split is a record: it can be paid back, not changed.
+  const canEdit = isHost && split?.status !== "finalized";
 
   const onHostNavigate = useCallback(
     (data) => {
@@ -198,15 +192,10 @@ export default function SplitBreakdown() {
         totalAmount > 0
           ? Math.round((totalAmount / groupMembers.length) * 100) / 100
           : 0;
-      return groupMembers.map((m) => {
-        const id = String(m._id || m.id || m);
-        const found = breakdown.find((b) => {
-          const bid = String(
-            b.user?._id || b.user || b.participant?._id || b.participant || b._id || b.id || ""
-          );
-          return bid === id;
-        });
-        if (found) return found;
+      // The breakdown also holds friends without an account, who are not group members.
+      const listed = new Set(breakdown.map((b) => String(b.user?._id || b.user || "")));
+      const missing = split?.status === "finalized" ? [] : groupMembers.filter((m) => !listed.has(String(m._id || m.id || m)));
+      return [...breakdown, ...missing.map((m) => {
         return {
           name: m.fullName || m.name || m.email || "Participant",
           amount: equalShare,
@@ -215,10 +204,10 @@ export default function SplitBreakdown() {
           email: m.email || "",
           _missingFromBreakdown: true,
         };
-      });
+      })];
     }
     return breakdown;
-  }, [type, groupMembers, breakdown, totalAmount]);
+  }, [type, groupMembers, breakdown, totalAmount, split?.status]);
 
   const participantCount = mergedParticipants.length;
   // (Re)initialize drafts from the saved split whenever the member list
@@ -248,6 +237,22 @@ export default function SplitBreakdown() {
       isCharge: /^vat & service charge$/i.test(String(item.name || "")),
     };
   }), [split?.receipt?.items]);
+
+  // Items assigned to someone while entering the bill.
+  useEffect(() => {
+    if (!billItems.length || !mergedParticipants.length) return;
+    const key = `itemAssignments:${splitId}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "null");
+      if (!saved) return;
+      localStorage.removeItem(key);
+      const personId = (p) => String(p.user?._id || p.participant?._id || p._id || "");
+      setItemAssignments(Object.fromEntries(Object.entries(saved).flatMap(([index, ids]) => {
+        const people = mergedParticipants.flatMap((p, i) => (ids.includes(personId(p)) ? [i] : []));
+        return people.length ? [[index, people]] : [];
+      })));
+    } catch { /* start with everyone sharing everything */ }
+  }, [billItems, mergedParticipants, splitId]);
 
   const toggleItemAssignee = (itemIndex, participantIndex) => {
     setItemAssignments((prev) => {
@@ -423,39 +428,11 @@ export default function SplitBreakdown() {
     const toastId = toast.loading("Sending split summary emails...");
 
     try {
-      const payerCandidates = (breakdown || []).map((b) => ({
-        name: b.name || b.user?.name || b.participant?.name || "Participant",
-        amountPaid: Number(b.amountPaid || 0),
-      }));
-      let collector = payerCandidates.find((p) => totalAmount > 0 && p.amountPaid >= totalAmount);
-      if (!collector) {
-        collector = payerCandidates.slice().sort((a, b) => Number(b.amountPaid || 0) - Number(a.amountPaid || 0))[0];
-      }
-      const payToName = collector && Number(collector.amountPaid || 0) > 0 ? collector.name : "";
-
-      const summaryBreakdown = breakdown.map((b) => {
-        const name = b.name || b.user?.name || b.participant?.name || "Participant";
-        const amountPaid = b.amountPaid || 0;
-        const balanceDue = Math.max(0, b.amount - amountPaid);
-        return {
-          name,
-          email: b.email || b.user?.email || "",
-          share: b.amount,
-          amountPaid,
-          balanceDue,
-          paidByName: balanceDue > 0 ? payToName : "",
-        };
-      });
-
-      await api.post("/nudge/split-summary", {
-        splitId: split._id,
-        groupName: session?.name || "Split",
-        totalAmount,
-        breakdown: summaryBreakdown,
-      });
-
+      const { data } = await api.post("/nudge/split-summary", { splitId: split._id });
       toast.dismiss(toastId);
-      toast.success("Sent summary to participants!");
+      if (!data.sent) toast.error("The emails could not be sent. Please try again later.");
+      else if (data.failed) toast(`Sent to ${data.sent} of ${data.totalRecipients} people. The rest could not be delivered.`);
+      else toast.success(`Summary sent to ${data.sent} ${data.sent === 1 ? "person" : "people"}`);
     } catch (err) {
       toast.dismiss(toastId);
       toast.error(err.response?.data?.message || "Failed to send notifications");
@@ -518,6 +495,12 @@ export default function SplitBreakdown() {
             )}
           </div>
 
+          {split?.settlementError && (
+            <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
+              {split.settlementError}. {canEdit ? "Choose who paid and apply a split method again." : "Ask the host to correct it."}
+            </p>
+          )}
+
           {/* Financial Summary Cards */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
@@ -549,7 +532,7 @@ export default function SplitBreakdown() {
               <p className={`mt-1.5 text-xl font-semibold tracking-tight ${remainingBalance > 0 ? "text-rose-700" : "text-emerald-700"}`}>
                 {formatNPR(remainingBalance)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">{remainingBalance > 0 ? "To settle between friends" : "Everyone is square"}</p>
+              <p className="mt-1 text-[11px] text-slate-500">{split?.settlementError ? "Needs attention" : remainingBalance > 0 ? "To settle between friends" : "Everyone is square"}</p>
             </div>
 
             <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xs">
@@ -564,7 +547,7 @@ export default function SplitBreakdown() {
           </section>
 
           {/* Split Method Tabs (For Host) */}
-          {isHost && (
+          {canEdit && (
             <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
@@ -697,7 +680,7 @@ export default function SplitBreakdown() {
             split={split}
             participants={mergedParticipants}
             totalAmount={totalAmount}
-            isHost={isHost}
+            isHost={canEdit}
             onUpdated={() => fetchSplit()}
           />
 
@@ -756,7 +739,7 @@ export default function SplitBreakdown() {
                       </div>
 
                       {/* Middle: Method Controls (If changing percentages or custom) */}
-                      {isHost && activeMethod === "percentage" && (
+                      {canEdit && activeMethod === "percentage" && (
                         <div className="flex items-center gap-2">
                           <label className="text-xs font-semibold text-slate-500">%</label>
                           <input
@@ -777,7 +760,7 @@ export default function SplitBreakdown() {
                         </div>
                       )}
 
-                      {isHost && activeMethod === "custom" && (
+                      {canEdit && activeMethod === "custom" && (
                         <div className="flex items-center gap-2">
                           <label className="text-xs font-semibold text-slate-500">रु</label>
                           <input

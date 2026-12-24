@@ -9,6 +9,7 @@ import {
   findOwnedTransaction,
   releasePendingTransaction,
   reserveGatewayTransaction,
+  setProviderReference,
 } from '../repositories/payment.repository.js';
 import { requestOptions, verifyProviderPayment } from '../services/paymentProvider.service.js';
 
@@ -57,10 +58,10 @@ export const initiatePayment = async (req, res) => {
     if (reservation.status === 'split-forbidden') return res.status(403).json({ message: 'You are not a participant in this split' });
     if (reservation.status === 'nothing-due') return res.status(400).json({ message: 'You have nothing left to pay on this split' });
     if (reservation.status === 'amount-exceeds-due') return res.status(400).json({ message: 'Payment amount exceeds the outstanding balance' });
+    if (reservation.status === 'checkout-open') return res.status(409).json({ message: 'You already have a payment open for this split. Finish it, or try again in 10 minutes.' });
     if (reservation.status !== 'reserved') return res.status(401).json({ message: 'User not found' });
     reserved = true;
 
-    let response;
     let paymentUrl;
     if (gateway === 'esewa') {
       const required = ['FAILURE_URL', 'SUCCESS_URL', 'ESEWA_MERCHANT_ID', 'ESEWA_SECRET', 'ESEWA_PAYMENT_URL'];
@@ -73,21 +74,22 @@ export const initiatePayment = async (req, res) => {
       };
       data.signature = generateHmacSha256Hash(`total_amount=${data.total_amount},transaction_uuid=${productId},product_code=${data.product_code}`, process.env.ESEWA_SECRET);
       if (!httpUrl(process.env.ESEWA_PAYMENT_URL)) throw new TypeError('eSewa payment URL is invalid');
-      response = await axios.post(process.env.ESEWA_PAYMENT_URL, data, { ...requestOptions, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      paymentUrl = response.data?.payment_url || response.request?.res?.responseUrl;
+      // eSewa's ePay v2 is a form the customer's own browser submits.
+      return res.json({ url: process.env.ESEWA_PAYMENT_URL, method: 'POST', fields: data });
     } else {
       if (!httpUrl(process.env.KHALTI_PAYMENT_URL) || !process.env.SUCCESS_URL || !khaltiSecret()) throw new TypeError('Khalti payment configuration is incomplete');
-      response = await axios.post(process.env.KHALTI_PAYMENT_URL, {
+      const response = await axios.post(process.env.KHALTI_PAYMENT_URL, {
         return_url: process.env.SUCCESS_URL, website_url: process.env.WEBSITE_URL || 'https://baadfaad.vercel.app',
         amount: Number(amountPaisa), purchase_order_id: productId, purchase_order_name: reservation.transaction.product_name,
         customer_info: { ...reservation.transaction.customerDetails, phone: String(req.body?.customerPhone || '').slice(0, 30) },
       }, { ...requestOptions, headers: { Authorization: `Key ${khaltiSecret()}`, 'Content-Type': 'application/json' } });
       paymentUrl = response.data?.payment_url;
+      if (response.data?.pidx) await setProviderReference({ productId, userId: req.user.id, reference: response.data.pidx });
     }
     if (!httpUrl(paymentUrl)) throw new Error('Payment provider did not return a valid URL');
     return res.json({ url: paymentUrl });
   } catch (error) {
-    if (reserved) await releasePendingTransaction({ productId, userId: req.user.id, reason: error.message });
+    if (reserved) await releasePendingTransaction({ productId, userId: req.user.id });
     const clientError = error instanceof TypeError || error instanceof RangeError;
     if (!clientError) console.error('Payment initiation failed', { providerStatus: error?.response?.status, code: error?.code });
     return res.status(clientError ? 400 : 502).json({ message: clientError ? error.message : 'Payment initiation failed' });
@@ -101,7 +103,9 @@ export const paymentStatus = async (req, res) => {
     const transaction = await findOwnedTransaction(productId, req.user.id);
     if (!transaction) return res.status(404).json({ message: 'Transaction not found' });
     if (transaction.status === 'COMPLETED') return res.json(completedPayload(transaction, 'Transaction already completed'));
-    const verification = await verifyProviderPayment(transaction, { pidx: req.body?.pidx });
+    const reference = transaction.payment_gateway === 'khalti' ? transaction.providerTransactionId : null;
+    if (reference && req.body?.pidx && req.body.pidx !== reference) return res.status(400).json({ message: 'This payment belongs to a different transaction' });
+    const verification = await verifyProviderPayment(transaction, { pidx: reference || req.body?.pidx });
     if (!verification.verified) {
       await failGatewayTransaction({ productId, userId: req.user.id, reason: verification.reason, providerResponse: verification.response });
       return res.json({ message: 'Transaction status updated to FAILED', status: 'FAILED' });

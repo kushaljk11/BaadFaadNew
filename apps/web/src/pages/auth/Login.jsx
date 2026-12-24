@@ -24,6 +24,9 @@ import  {AuthContext}  from '../../context/authState';
 
 const Login = () => {
   const [fullName, setFullName] = useState('');
+  const [error, setError] = useState(() =>
+    new URLSearchParams(window.location.search).get('error') === 'google' ? 'Google login did not complete. Please try again.' : ''
+  );
   const navigate = useNavigate();
   const location = useLocation();
   // Determine whether the visitor was redirected here from a session or group link
@@ -61,6 +64,11 @@ const Login = () => {
   };
 
   const handleContinue = async () => {
+    if (!fullName.trim()) {
+      setError('Please enter your name');
+      return;
+    }
+    setError('');
     try {
       const response = await api.post('/auth/continue', { fullName: fullName.trim() });
       const { token, user } = response.data;
@@ -106,8 +114,9 @@ const Login = () => {
       } else {
         navigate('/split/create', { replace: true });
       }
-    } catch (error) {
-      console.error('Error continuing:', error);
+    } catch (err) {
+      console.error('Error continuing:', err);
+      setError(err.response?.data?.message || 'Could not log you in. Check your connection and try again.');
     }
   };
 
@@ -152,6 +161,8 @@ const Login = () => {
               />
             </div>
           </div>
+
+          {error && <p role="alert" className="mb-4 text-sm font-medium text-red-700">{error}</p>}
 
           {/* Google Login Button */}
           <button

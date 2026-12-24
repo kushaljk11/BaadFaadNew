@@ -160,27 +160,11 @@ export default function Nudge() {
 
     setSendingId(member._id);
     try {
-      const userData = JSON.parse(localStorage.getItem("user") || "{}");
-      const hostName = userData.name || userData.fullName || "Your friend";
-      const senderEmail = userData.email || userData.emails?.[0] || '';
-      const senderId = userData._id || userData.id || '';
-
       const response = await api.post(
         "/nudge/send",
         {
-          recipientName: member.name,
-          recipientEmail: member.email,
-          senderName: hostName,
-          senderEmail,
-          senderId,
-          splitId: splitData?._id || null,
-          groupId: group?._id || null,
-          groupName: group?.name || "Split Group",
-          amount: nudgeAmount,
-          currency: group?.defaultCurrency || "NPR",
-          payLink: `${window.location.origin}/group/${group?._id || groupId}/settlement`,
-          paidByName: member.paidByName || '',
           splitParticipantId: member.splitParticipantId,
+          currency: group?.defaultCurrency || "NPR",
         },
         {
           timeout: 60000,
@@ -199,7 +183,7 @@ export default function Nudge() {
     } catch (err) {
       console.error("Failed to send nudge:", err);
       if (err?.code === "ECONNABORTED") {
-        toast.error(`Nudge timed out for ${member.name}. Mailjet is slow or unreachable right now.`);
+        toast.error(`Nudge timed out for ${member.name}. Please try again in a moment.`);
       } else {
         toast.error(err?.response?.data?.message || `Failed to send nudge to ${member.name}`);
       }

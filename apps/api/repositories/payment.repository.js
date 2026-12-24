@@ -1,6 +1,10 @@
 import { getPrisma } from '../config/prisma.js';
 import { fromPaisa, toPaisa } from '../utils/money.js';
-import { loadSplitDto, outstandingDebtsOf } from './split.repository.js';
+import { loadSplitDto, lockSplit, outstandingDebtsOf } from './split.repository.js';
+import { saveRepaymentStatus } from './settlementPayment.repository.js';
+
+// How long an unfinished checkout reserves the debt it is paying.
+const CHECKOUT_WINDOW_MS = 10 * 60_000;
 
 const amountNumber = (paisa) => Number(fromPaisa(paisa));
 
@@ -14,6 +18,8 @@ export async function reserveGatewayTransaction({ userId, splitId, productId, pr
       if (!user) return { status: 'user-not-found' };
       let participant = null;
       if (splitId) {
+        await lockSplit(tx, splitId);
+        if (await tx.transaction.findFirst({ where: { OR: [{ product_id: productId }, { idempotencyKey }] }, select: { id: true } })) return { status: 'duplicate' };
         participant = await tx.splitParticipant.findFirst({ where: { splitId, userId }, select: { id: true } });
         if (!participant) return { status: 'split-forbidden' };
         // What this user may pay is their remaining net debt to creditors (after
@@ -22,6 +28,11 @@ export async function reserveGatewayTransaction({ userId, splitId, productId, pr
         const remaining = debts.reduce((sum, d) => sum + d.remainingPaisa, 0n);
         if (remaining <= 0n) return { status: 'nothing-due' };
         if (amountPaisa > remaining) return { status: 'amount-exceeds-due' };
+        // Another tab may already be paying this debt.
+        const open = await tx.transaction.aggregate({
+          where: { splitId, userId, status: 'PENDING', createdAt: { gt: new Date(Date.now() - CHECKOUT_WINDOW_MS) } }, _sum: { amountPaisa: true },
+        });
+        if (amountPaisa > remaining - (open._sum.amountPaisa ?? 0n)) return { status: 'checkout-open' };
       }
       const transaction = await tx.transaction.create({ data: {
         userId, splitId: splitId || null, customerDetails: { name: user.name, email: user.email },
@@ -37,7 +48,12 @@ export async function reserveGatewayTransaction({ userId, splitId, productId, pr
   }
 }
 
-export async function releasePendingTransaction({ productId, userId, reason }) {
+/** Remember the provider's payment id, so only that payment can complete this transaction. */
+export async function setProviderReference({ productId, userId, reference }) {
+  await getPrisma().transaction.updateMany({ where: { product_id: productId, userId }, data: { providerTransactionId: reference } });
+}
+
+export async function releasePendingTransaction({ productId, userId }) {
   return getPrisma().transaction.deleteMany({ where: { product_id: productId, userId, status: 'PENDING', failureReason: null } });
 }
 
@@ -51,6 +67,7 @@ export async function completeGatewayTransaction({ productId, userId, paidAmount
     const transaction = await tx.transaction.findFirst({ where: { product_id: productId, userId } });
     if (!transaction) return { status: 'not-found' };
     if (transaction.status === 'COMPLETED') return { status: 'already', transaction };
+    if (transaction.splitId) await lockSplit(tx, transaction.splitId);
     const requested = transaction.amountPaisa ?? toPaisa(transaction.amount);
     if (paidAmountPaisa !== requested) return { status: 'amount-mismatch', transaction };
     const claimed = await tx.transaction.updateMany({
@@ -67,31 +84,37 @@ export async function completeGatewayTransaction({ productId, userId, paidAmount
         method: transaction.payment_gateway, status: 'VERIFIED', note: `gateway:${transaction.id}`, verifiedAt: new Date(),
         allocations: { create: { splitParticipantId: participant.id, amountPaisa: paidAmountPaisa } },
       } });
-      const aggregate = await tx.paymentAllocation.aggregate({
-        where: { splitParticipantId: participant.id, payment: { status: 'VERIFIED' } }, _sum: { amountPaisa: true },
-      });
-      const paid = aggregate._sum.amountPaisa ?? 0n;
-      await tx.splitParticipant.update({ where: { id: participant.id }, data: { status: paid >= participant.amountPaisa ? 'PAID' : paid > 0n ? 'PARTIAL' : 'UNPAID' } });
 
       // Record the repayment in the settlement ledger, spread across the
       // creditors this participant actually owes (computed before this payment).
+      const portions = [];
       let left = paidAmountPaisa;
       for (const debt of outstandingDebtsOf(debtsBefore, participant.id)) {
         if (left <= 0n) break;
         const portion = left < debt.remainingPaisa ? left : debt.remainingPaisa;
-        await tx.settlementPayment.create({
-          data: {
-            splitId: transaction.splitId,
-            fromParticipantId: participant.id,
-            toParticipantId: debt.toParticipantId,
-            amountPaisa: portion,
-            method: transaction.payment_gateway.toUpperCase(),
-            note: `gateway:${transaction.id}`,
-            recordedByUserId: userId,
-          },
-        });
+        portions.push({ toParticipantId: debt.toParticipantId, amountPaisa: portion });
         left -= portion;
       }
+      if (left > 0n) {
+        // Paid more than is owed (e.g. an old checkout finished late). Credit all
+        // of it, so the ledger shows what must be handed back.
+        const others = debtsBefore.breakdown.filter((row) => row.id !== participant.id);
+        const receiver = portions[0]?.toParticipantId
+          || debtsBefore.settlementPayments.find((row) => row.fromParticipantId === participant.id)?.toParticipantId
+          || others.sort((a, b) => b.paidAmount - a.paidAmount)[0]?.id;
+        const same = portions.find((row) => row.toParticipantId === receiver);
+        if (same) same.amountPaisa += left;
+        else if (receiver) portions.push({ toParticipantId: receiver, amountPaisa: left });
+      }
+      for (const portion of portions) {
+        await tx.settlementPayment.create({
+          data: {
+            splitId: transaction.splitId, fromParticipantId: participant.id, ...portion,
+            method: transaction.payment_gateway.toUpperCase(), note: `gateway:${transaction.id}`, recordedByUserId: userId,
+          },
+        });
+      }
+      await saveRepaymentStatus(tx, await loadSplitDto(tx, transaction.splitId), participant.id);
     }
     return { status: 'completed', transaction: await tx.transaction.findUnique({ where: { id: transaction.id } }) };
   });
@@ -102,6 +125,10 @@ export async function failGatewayTransaction({ productId, userId, reason, provid
   const existing = await prisma.transaction.findFirst({ where: { product_id: productId, userId } });
   if (!existing) return 'not-found';
   if (existing.status === 'COMPLETED') return 'completed';
-  await prisma.transaction.update({ where: { id: existing.id }, data: { status: 'FAILED', failureReason: String(reason || 'Provider did not confirm payment').slice(0, 500), providerResponse } });
-  return 'failed';
+  // Conditional, so a payment confirmed at the same moment is never overwritten.
+  const updated = await prisma.transaction.updateMany({
+    where: { id: existing.id, status: { not: 'COMPLETED' } },
+    data: { status: 'FAILED', failureReason: String(reason || 'Provider did not confirm payment').slice(0, 500), providerResponse },
+  });
+  return updated.count ? 'failed' : 'completed';
 }

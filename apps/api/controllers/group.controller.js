@@ -4,6 +4,7 @@ import { getIO, broadcastSplitEvent } from '../config/socket.js';
 import {
   addGroupMember,
   createGroupRecord,
+  findGroupIdForSplit,
   findGroupForUser,
   listGroupsForUser,
   recalculateGroupSplit,
@@ -36,7 +37,6 @@ export const createGroup = async (req, res) => {
     if (!name) return error(res, 400, 'Group name is required');
     const memberIds = Array.isArray(req.body?.members) ? req.body.members : [];
     if (memberIds.some((id) => !validUuid(id))) return error(res, 400, 'Invalid member userId');
-    const id = randomUUID();
     const splitId = req.body?.splitId || null;
     const sessionId = req.body?.sessionId || null;
     if ((splitId && !validUuid(splitId)) || (sessionId && !validUuid(sessionId))) return error(res, 400, 'Invalid splitId or sessionId');
@@ -55,6 +55,8 @@ export const createGroup = async (req, res) => {
         }
       }
     }
+    // Creating a live session already made a group for this split: complete that one.
+    const id = (splitId && await findGroupIdForSplit(splitId, createdBy)) || randomUUID();
     const invitation = createInvitationToken();
     const joinUrl = `${webBaseUrl()}/group/join?groupId=${id}&splitId=${splitId || ''}&invite=${invitation.token}`;
     const qrCode = await QRCode.toDataURL(joinUrl, { errorCorrectionLevel: 'M', type: 'image/png', margin: 1, width: 300 });

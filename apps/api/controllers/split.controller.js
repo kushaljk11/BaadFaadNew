@@ -1,4 +1,5 @@
 import { getIO, broadcastSplitEvent } from '../config/socket.js';
+import { AppError } from '../utils/errors.js';
 import { sendResponse } from '../utils/response.js';
 import {
   createSplitRecord,
@@ -15,6 +16,7 @@ import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validUuid = (value) => UUID.test(String(value ?? ''));
 const fail = (res, error) => {
+  if (error instanceof AppError) return sendResponse(res, error.status, false, error.message, { code: error.code });
   if (error?.statusCode === 401 || error?.code === 'P2003') {
     return sendResponse(res, 401, false, error.message || 'User session has expired or user does not exist. Please log in again.');
   }
@@ -23,7 +25,7 @@ const fail = (res, error) => {
     return sendResponse(res, 503, false, 'Database transaction timed out. Please try again.');
   }
   console.error('Split operation failed:', error);
-  return sendResponse(res, 500, false, error?.message || 'Split operation failed');
+  return sendResponse(res, 500, false, 'Split operation failed');
 };
 
 export const createSplit = async (req, res) => {

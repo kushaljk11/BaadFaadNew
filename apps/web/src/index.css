@@ -379,3 +379,13 @@
     border: 1px solid #ddd;
   }
 }
+
+/* "Print / Save PDF" prints the page content without the app's navigation. */
+@media print {
+  aside, nav, header, button {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}

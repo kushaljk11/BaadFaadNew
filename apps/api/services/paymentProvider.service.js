@@ -13,7 +13,7 @@ export async function verifyProviderPayment(transaction, { pidx } = {}, http = a
       params: { product_code: process.env.ESEWA_MERCHANT_ID, total_amount: transaction.amount, transaction_uuid: transaction.product_id },
     });
     const data = response.data || {};
-    const paidAmountPaisa = toPaisa(data.total_amount ?? data.totalAmount ?? transaction.amount);
+    const paidAmountPaisa = toPaisa(String(data.total_amount ?? data.totalAmount ?? transaction.amount).replace(/,/g, ''));
     return {
       verified: data.status === 'COMPLETE' && paidAmountPaisa === expectedPaisa,
       paidAmountPaisa,

@@ -30,7 +30,7 @@ import {
 } from '../controllers/split.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitUpdateBody } from '../validation/schemas.js';
+import { contributionsBody, idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitUpdateBody } from '../validation/schemas.js';
 
 import {
   createSettlementPayment,
@@ -43,7 +43,7 @@ router.post('/', validate({ body: splitCreateBody }), createSplit);
 router.get('/', protect, validate({ query: paginationQuery }), getAllSplits);
 router.get('/:id', validate({ params: idParams }), getSplitById);
 router.put('/:id', validate({ params: idParams, body: splitUpdateBody }), updateSplit);
-router.put('/:id/contributions', protect, validate({ params: idParams }), updateContributions);
+router.put('/:id/contributions', protect, validate({ params: idParams, body: contributionsBody }), updateContributions);
 router.post('/:id/settlement-payments', protect, validate({ params: idParams }), createSettlementPayment);
 router.get('/:id/settlement-payments', protect, validate({ params: idParams }), getSettlementPayments);
 router.put('/:id/participant/:participantIndex', validate({ params: participantIndexParams, body: participantPaymentBody }), updateParticipantPayment);

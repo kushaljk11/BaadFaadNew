@@ -63,12 +63,12 @@ npm run lint
 
 ## Deploy
 
-API on Render, web app on Vercel, database on Neon. Step by step: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+API on Vercel or Render, web app on Vercel, database on Neon. Step by step: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Tech stack
 
 | Layer | Technologies |
 |---|---|
-| API | Node.js, Express 5, Prisma 7 (pg adapter), PostgreSQL, Socket.IO 4, JWT, Passport (Google OAuth), zod, Gemini (receipt parsing), Mailjet / Resend / SMTP |
+| API | Node.js, Express 5, Prisma 7 (pg adapter), PostgreSQL, Socket.IO 4, JWT, Passport (Google OAuth), zod, Gemini (receipt parsing), nodemailer (Gmail) |
 | Web | React 19, React Router 7, Vite 7, Tailwind CSS 4, socket.io-client, vite-plugin-pwa |
 | Payments | eSewa, Khalti |

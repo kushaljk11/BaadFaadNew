@@ -18,6 +18,7 @@ import { FaUsers, FaArrowRight, FaQrcode } from "react-icons/fa";
 import api from "../../config/config";
 import { useAuth } from "../../context/authState";
 import useSessionSocket, { emitHostNavigate } from "../../hooks/useSessionSocket";
+import { useWaitForBill } from "../../hooks/useAutoRefresh";
 import toast from "react-hot-toast";
 import { ConnectionPill, ParticipantListSkeleton } from "../../components/common/primitives";
 import LoadingButton from "../../components/common/LoadingButton";
@@ -58,13 +59,18 @@ export default function SessionLobby() {
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
   const normalizedCurrentUserId = normalizeId(user?._id || user?.id || storedUser?._id || storedUser?.id);
-  const currentUserName = user?.name || storedUser?.name || "";
 
   const fetchLobbyData = useCallback(async () => {
     try {
+      let sessionData = null;
       if (sessionId) {
-        const sessionRes = await api.get(`/session/${sessionId}`);
-        setSession(sessionRes.data);
+        try {
+          sessionData = (await api.get(`/session/${sessionId}`)).data;
+        } catch (err) {
+          // People who joined through the group are not session members.
+          if (type !== "group") throw err;
+        }
+        if (type !== "group") setSession(sessionData);
       }
       if (type === "group" && groupId) {
         const groupRes = await api.get(`/groups/${groupId}`);
@@ -72,7 +78,10 @@ export default function SessionLobby() {
         const ownerId = normalizeId(grp.createdBy?._id || grp.createdBy);
         setSession({
           name: grp.name || "Group",
-          participants: (grp.members || []).map((m) => ({ ...m, isHost: normalizeId(m._id || m.id) === ownerId })),
+          participants: [
+            ...(grp.members || []).map((m) => ({ ...m, isHost: normalizeId(m._id || m.id) === ownerId })),
+            ...(sessionData?.participants || []).filter((p) => p.participant && !p.user),
+          ],
         });
       }
     } catch (err) {
@@ -131,9 +140,7 @@ export default function SessionLobby() {
     const key = participantId || `name:${participantName.toLowerCase()}`;
     if (!seenParticipantKeys.has(key)) {
       seenParticipantKeys.add(key);
-      const isYou =
-        (Boolean(normalizedCurrentUserId) && participantId === normalizedCurrentUserId) ||
-        (Boolean(currentUserName) && participantName.toLowerCase() === currentUserName.toLowerCase());
+      const isYou = Boolean(normalizedCurrentUserId) && participantId === normalizedCurrentUserId;
 
       uniqueParticipants.push({
         id: key,
@@ -147,6 +154,10 @@ export default function SessionLobby() {
   });
 
   const isCurrentUserHost = uniqueParticipants.some((p) => p.isYou && p.isHost);
+  // Follow the host once the bill is saved, even without live updates.
+  useWaitForBill(splitId, !loading && uniqueParticipants.length > 0 && !isCurrentUserHost, () =>
+    navigate(buildPath("/split/breakdown", { splitId, sessionId, type, groupId }))
+  );
   const canAddGuests = isCurrentUserHost && Boolean(sessionId) && type !== "group";
   const [guestBusy, setGuestBusy] = useState(false);
 

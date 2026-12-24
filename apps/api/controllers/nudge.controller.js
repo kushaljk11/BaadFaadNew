@@ -18,7 +18,7 @@ export const createAndSendNudge = async (req, res) => {
   try {
     const result = await reserveNudge({
       senderId: req.user.id, splitParticipantId, currency: req.body?.currency,
-      dueDate: req.body?.dueDate, payLink: req.body?.payLink,
+      dueDate: req.body?.dueDate,
     });
     if (result.status === 'not-found') return res.status(404).json({ message: 'Split participant not found' });
     if (result.status === 'forbidden') return res.status(403).json({ message: 'You are not allowed to nudge this participant' });
@@ -69,6 +69,7 @@ export const sendSplitSummary = async (req, res) => {
     const summary = await getOwnedSplitSummary(splitId, req.user.id);
     if (!summary) return res.status(404).json({ message: 'Split not found' });
     const recipients = summary.breakdown.filter((row) => row.email);
+    if (!recipients.length) return res.status(400).json({ message: 'Nobody in this split has an email address' });
     const settled = await Promise.allSettled(recipients.map(async (recipient) => {
       const template = createSplitSummaryTemplate({
         recipientName: recipient.name, groupName: summary.groupName, totalAmount: summary.totalAmount,

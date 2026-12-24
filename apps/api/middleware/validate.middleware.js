@@ -13,10 +13,8 @@ export function validate(schemas) {
       }
       if (key === 'query') {
         req.validatedQuery = result.data;
-        if (req.query && typeof req.query === 'object') {
-          for (const prop of Object.keys(req.query)) delete req.query[prop];
-          Object.assign(req.query, result.data);
-        }
+        // Express 5 re-parses req.query on every read, so replace the getter.
+        Object.defineProperty(req, 'query', { value: result.data, configurable: true, enumerable: true, writable: true });
       } else {
         req[key] = result.data;
       }

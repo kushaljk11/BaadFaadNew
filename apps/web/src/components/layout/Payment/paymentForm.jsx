@@ -21,6 +21,22 @@ import MoneyInput from "../../common/MoneyInput";
 import esewaLogo from "@root-assets/esewa.png";
 import khaltiLogo from "@root-assets/khalti.png";
 
+/** eSewa takes the customer through a form their own browser submits. */
+function submitForm(url, fields) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = url;
+  Object.entries(fields).forEach(([name, value]) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  });
+  document.body.appendChild(form);
+  form.submit();
+}
+
 export default function PaymentForm() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -66,7 +82,9 @@ export default function PaymentForm() {
         splitId: splitIdFromQuery || undefined,
       });
 
-      if (response.data.url) {
+      if (response.data.method === "POST") {
+        submitForm(response.data.url, response.data.fields);
+      } else if (response.data.url) {
         window.location.href = response.data.url;
       } else {
         toast.error("Could not obtain payment redirect URL. Please try again.");

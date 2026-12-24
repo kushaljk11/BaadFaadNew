@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { getPrisma } from '../config/prisma.js';
 import { allocateEvenly, fromPaisa, toPaisa } from '../utils/money.js';
 import { calculateSplitRows } from '../utils/splitEngine.js';
-import { calculateSettlement, enrichSettlementWithPayments } from '../utils/settlementEngine.js';
+import { calculateSettlement, resolveSettlement, settlementInputsOf } from '../utils/settlementEngine.js';
+import { AppError } from '../utils/errors.js';
 import { validateAndAllocateContributions } from '../utils/contributionEngine.js';
 import { toReceiptDto } from './receipt.repository.js';
 
@@ -37,6 +38,9 @@ const includeSplit = {
 };
 
 const moneyNumber = (value) => Number(fromPaisa(value));
+const guestEmail = () => `guest-${randomUUID()}@local`;
+/** Guest accounts and offline friends carry a placeholder address; never show or mail it. */
+export const realEmail = (value) => (value && !/@local$/i.test(value) ? value : '');
 const identityId = (row) => row.userId || row.participantId || row.id;
 
 /**
@@ -51,12 +55,15 @@ export async function reconcileSplitParticipants(tx, splitId, keepIds, totalPais
     where: { splitId, id: { notIn: keepIds } },
     select: {
       id: true,
+      userId: true,
       _count: { select: { paymentAllocations: true, sentSettlementPayments: true, receivedSettlementPayments: true } },
     },
   });
   for (const row of stale) {
     const c = row._count;
-    if (c.paymentAllocations || c.sentSettlementPayments || c.receivedSettlementPayments) {
+    // Someone midway through a wallet checkout must still exist when it completes.
+    const checkouts = row.userId ? await tx.transaction.count({ where: { splitId, userId: row.userId, status: { not: 'COMPLETED' } } }) : 0;
+    if (checkouts || c.paymentAllocations || c.sentSettlementPayments || c.receivedSettlementPayments) {
       await tx.splitParticipant.update({ where: { id: row.id }, data: { amountPaisa: 0n, paidAmountPaisa: 0n } });
     } else {
       await tx.splitItemAssignment.deleteMany({ where: { splitParticipantId: row.id } });
@@ -76,35 +83,19 @@ export function toSplitDto(split) {
   const legacy = Array.isArray(split.breakdown) ? split.breakdown : [];
   const totalPaisa = split.totalPaisa ?? toPaisa(split.totalAmount);
 
-  // Compute contributions and backward-compatibility fallback
-  const anyContributions = split.relationalParticipants.some((r) => r.paidAmountPaisa > 0n);
-  const settlementInputs = split.relationalParticipants.map((row) => {
-    let contributionPaisa = row.paidAmountPaisa || 0n;
-    if (!anyContributions && totalPaisa > 0n) {
-      if (row.userId === split.createdBy || (!row.userId && row.sortOrder === 0)) {
-        contributionPaisa = totalPaisa;
-      }
-    }
-    return {
-      id: row.id,
-      name: row.displayName || (row.user || row.participant)?.name || 'Participant',
-      shareAmountPaisa: row.amountPaisa,
-      paidAmountPaisa: contributionPaisa,
-    };
-  });
-
-  let settlementResult = { participants: [], transfers: [] };
+  // A split whose totals do not balance must never look settled.
+  let enrichedSettlement = { participants: [], transfers: [], isFullySettled: false, totalDue: 0, totalPaid: 0, totalRemaining: 0 };
+  let settlementError = null;
   try {
-    settlementResult = calculateSettlement(settlementInputs);
+    enrichedSettlement = resolveSettlement(
+      settlementInputsOf({ createdBy: split.createdBy, totalPaisa, participants: split.relationalParticipants }),
+      split.settlementPayments || [],
+    );
   } catch (err) {
-    console.warn('Settlement calculation warning:', err?.message || err);
+    settlementError = 'Shares and payments do not add up to the bill total';
+    console.error('Settlement calculation failed', { splitId: split.id, error: err?.message || err });
   }
-
-  // Enrich directed settlement obligations with actual repayment ledger records
-  const enrichedSettlement = enrichSettlementWithPayments(
-    settlementResult.transfers,
-    split.settlementPayments || []
-  );
+  const settlementResult = enrichedSettlement;
 
   const settlementMap = new Map(settlementResult.participants.map((p) => [p.id, p]));
 
@@ -120,22 +111,16 @@ export function toSplitDto(split) {
     const netBalance = settled ? settled.netBalance : (paidAmount - shareAmount);
 
     // Calculate participant repayment status based on directed settlement obligations
+    const myDebts = enrichedSettlement.transfers.filter((t) => String(t.fromParticipantId) === String(row.id));
+    const sumOf = (key) => moneyNumber(myDebts.reduce((sum, t) => sum + BigInt(t[key]), 0n));
+    const myDueDebt = sumOf('dueAmountPaisa');
+    const myPaidDebt = sumOf('paidAmountPaisa');
+    const myRemainingDebt = sumOf('remainingAmountPaisa');
     let paymentStatus = 'settled';
-    let myDueDebt = 0;
-    let myPaidDebt = 0;
-    let myRemainingDebt = 0;
-
-    if (netBalance < 0) {
-      const myDebts = enrichedSettlement.transfers.filter((t) => String(t.fromParticipantId) === String(row.id));
-      myDueDebt = myDebts.reduce((sum, t) => sum + t.dueAmount, 0);
-      myPaidDebt = myDebts.reduce((sum, t) => sum + t.paidAmount, 0);
-      myRemainingDebt = myDebts.reduce((sum, t) => sum + t.remainingAmount, 0);
-      paymentStatus = myPaidDebt <= 0 ? 'unpaid' : myRemainingDebt <= 0 ? 'paid' : 'partial';
-    } else if (netBalance > 0) {
-      paymentStatus = 'creditor';
-    } else {
-      paymentStatus = 'settled';
-    }
+    if (settlementError) paymentStatus = 'unpaid';
+    else if (myRemainingDebt > 0) paymentStatus = myPaidDebt > 0 ? 'partial' : 'unpaid';
+    else if (netBalance > 0) paymentStatus = 'creditor';
+    else if (myDebts.length) paymentStatus = 'paid';
 
     return {
       ...old,
@@ -144,7 +129,7 @@ export function toSplitDto(split) {
       user: row.user ? { _id: row.user.id, id: row.user.id, name: row.user.name, email: row.user.email } : undefined,
       participant: row.participant ? { _id: row.participant.id, id: row.participant.id, name: row.participant.name, email: row.participant.email } : undefined,
       name: row.displayName || identity?.name || 'Participant',
-      email: row.email || identity?.email || '',
+      email: realEmail(row.email || identity?.email),
       shareAmount, // Obligation (expense share)
       paidAmount, // Original merchant contribution
       expenseShare: shareAmount,
@@ -186,6 +171,7 @@ export function toSplitDto(split) {
         })),
     settlement: enrichedSettlement.transfers,
     isFullySettled: enrichedSettlement.isFullySettled,
+    settlementError,
     summary: {
       totalExpense: moneyNumber(totalPaisa),
       totalToSettle: enrichedSettlement.totalDue,
@@ -218,13 +204,19 @@ async function resolveIdentities(tx, entries) {
   const participants = await tx.participant.findMany({ where: { id: { in: ids } } });
   const userMap = new Map(users.map((row) => [row.id, row]));
   const participantMap = new Map(participants.map((row) => [row.id, row]));
-  return entries.map((entry) => {
+  const identities = [];
+  for (const entry of entries) {
     const id = String(entry?.user?._id || entry?.user || entry?.participant?._id || entry?.participant || entry?._id || entry?.id || '');
     const user = userMap.get(id);
-    const participant = participantMap.get(id);
-    if (!user && !participant && !entry?.name) throw new TypeError(`Participant ${id || '(missing)'} was not found`);
-    return { entry, user, participant };
-  });
+    let participant = participantMap.get(id);
+    if (!user && !participant) {
+      if (!entry?.name) throw new TypeError(`Participant ${id || '(missing)'} was not found`);
+      // A friend known only by name gets a record, so their share survives later edits.
+      participant = await tx.participant.create({ data: { name: entry.name, email: guestEmail() } });
+    }
+    identities.push({ entry, user, participant });
+  }
+  return identities;
 }
 
 function equalRows(totalPaisa, identities) {
@@ -262,41 +254,34 @@ export async function createSplitRecord({ createdBy, receiptId, splitType, parti
       totalPaisa = receipt.totalPaisa ?? toPaisa(receipt.totalAmount);
       receiptItems = receipt.relationalItems;
     }
-    const input = breakdown?.length ? breakdown : participants?.length ? participants : [{ _id: createdBy, name: 'You' }];
+    const entryId = (entry) => String(entry?.user?._id || entry?.user || entry?._id || entry?.id || '');
+    // `participants` is the creator's list of friends; the creator shares the bill too.
+    const friends = (participants || []).some((entry) => entryId(entry) === createdBy)
+      ? participants
+      : [{ _id: createdBy, name: creator.name }, ...(participants || [])];
+    const input = breakdown?.length ? breakdown : friends;
     const identities = await resolveIdentities(tx, input);
     const calculations = calculateSplitRows(splitType || 'equal', totalPaisa, identities.map((identity) => identity.entry));
     const allocated = identities.map((identity, index) => ({ ...identity, ...calculations[index] }));
 
-    // Allocate contributions: single payer (createdBy) by default, or validated custom contributions
-    let allocatedContributions = [];
-    if (contributions && Array.isArray(contributions) && contributions.length > 0) {
-      allocatedContributions = validateAndAllocateContributions(totalPaisa, contributions, { defaultPayerId: createdBy });
-    } else {
-      allocatedContributions = validateAndAllocateContributions(totalPaisa, [], { defaultPayerId: createdBy });
-    }
+    // Who paid the merchant: the given contributions, otherwise one payer (the
+    // creator, or the first person when the creator is not sharing the bill).
+    const defaultPayer = Math.max(0, allocated.findIndex((row) => row.user?.id === createdBy));
+    const matchIdOf = (row) => String(row.user?.id || row.participant?.id);
+    const allocatedContributions = validateAndAllocateContributions(totalPaisa, contributions || [], { defaultPayerId: matchIdOf(allocated[defaultPayer]) });
+    const contribMap = new Map(allocatedContributions.map((c) => [c.participantId, c.amountPaisa]));
+    const known = new Set(allocated.map(matchIdOf));
+    if (allocatedContributions.some((c) => !known.has(c.participantId))) throw new TypeError('Contributions must come from people in this split');
 
-    const contribMap = new Map();
-    for (const c of allocatedContributions) {
-      contribMap.set(String(c.participantId), c.amountPaisa);
-    }
-
-    let defaultPayerAssigned = false;
     const rows = allocated.map((row, sortOrder) => {
-      const matchId = row.user?.id || row.participant?.id || row.entry?._id || row.entry?.id;
-      let paidPaisa = 0n;
-      if (matchId && contribMap.has(String(matchId))) {
-        paidPaisa = contribMap.get(String(matchId));
-      } else if (!defaultPayerAssigned && contribMap.has(String(createdBy)) && (row.user?.id === createdBy || sortOrder === 0)) {
-        paidPaisa = contribMap.get(String(createdBy));
-        defaultPayerAssigned = true;
-      }
+      const paidPaisa = contribMap.get(matchIdOf(row)) || 0n;
 
       return {
         id: randomUUID(),
         userId: row.user?.id || null,
         participantId: row.user ? null : row.participant?.id || null,
         displayName: row.entry.name || row.user?.name || row.participant?.name || 'Participant',
-        email: row.entry.email || row.user?.email || row.participant?.email || null,
+        email: row.user?.email || row.participant?.email || null,
         amountPaisa: row.amountPaisa,
         paidAmountPaisa: paidPaisa,
         percentageBps: row.percentageBps,
@@ -309,22 +294,9 @@ export async function createSplitRecord({ createdBy, receiptId, splitType, parti
     if ((splitType || 'equal') === 'item_based' && !receiptId) throw new TypeError('Item-based splits require a receipt');
     const databaseRows = rows.map(({ sourceItems: _sourceItems, ...row }) => row);
 
-    // Calculate settlement transfers
-    let settlementTransfers = [];
-    try {
-      const settlementInputs = rows.map((r) => ({
-        id: r.id,
-        name: r.displayName,
-        shareAmountPaisa: r.amountPaisa,
-        paidAmountPaisa: r.paidAmountPaisa,
-      }));
-      settlementTransfers = calculateSettlement(settlementInputs).transfers.map((t) => ({
-        ...t,
-        amountPaisa: t.amountPaisa.toString(),
-      }));
-    } catch (e) {
-      console.warn('Settlement calculation on create warning:', e?.message || e);
-    }
+    const settlementTransfers = calculateSettlement(rows.map((r) => ({
+      id: r.id, name: r.displayName, shareAmountPaisa: r.amountPaisa, paidAmountPaisa: r.paidAmountPaisa,
+    }))).transfers.map((t) => ({ ...t, amountPaisa: t.amountPaisa.toString() }));
 
     const split = await tx.split.create({ data: {
       createdBy, name: String(name || '').slice(0, 100), receiptId: receiptId || null,
@@ -407,11 +379,121 @@ export async function listSplitsForUser(userId, options = {}) {
   return options.withMeta ? { items, total, page, limit } : items;
 }
 
+/** Serialise everything that changes a split's shares or money. */
+export async function lockSplit(tx, splitId) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`split:${splitId}`})) IS NULL AS "lockAcquired"`;
+}
+
+/**
+ * Everyone who belongs to a split: live-session participants and group members
+ * (a group join does not create a session participant), falling back to the
+ * split's own rows for direct splits.
+ */
+async function splitIdentities(tx, id, existingRows) {
+  const [memberships, groupMembers] = await Promise.all([
+    tx.sessionParticipant.findMany({ where: { session: { splitId: id }, leftAt: null }, include: { user: true, participant: true }, orderBy: { joinedAt: 'asc' } }),
+    tx.groupMember.findMany({ where: { group: { splitId: id }, removedAt: null }, include: { user: true }, orderBy: { joinedAt: 'asc' } }),
+  ]);
+  const identities = [];
+  const seen = new Set();
+  const add = (displayName, user, participant) => {
+    const key = user?.id ? `u:${user.id}` : participant?.id ? `p:${participant.id}` : null;
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    identities.push({ displayName, user, participant });
+  };
+  memberships.forEach((row) => add(row.displayName, row.user, row.participant));
+  groupMembers.forEach((row) => add(row.user.name, row.user, null));
+  if (!identities.length) {
+    for (const row of existingRows) {
+      let { participant } = row;
+      if (!row.user && !participant) {
+        // Older name-only rows: give them an identity instead of dropping them.
+        participant = await tx.participant.create({ data: { name: row.displayName, email: guestEmail() } });
+        await tx.splitParticipant.update({ where: { id: row.id }, data: { participantId: participant.id } });
+        row.participantId = participant.id;
+      }
+      add(row.displayName, row.user, participant);
+    }
+  }
+  return identities;
+}
+
+/**
+ * Recompute everyone's share. Submitted shares win; otherwise percentage and
+ * custom shares are kept whenever they still cover the whole bill (a newcomer
+ * starts at zero), and only then does the split fall back to equal.
+ */
+async function reallocateSplit(tx, split, { totalPaisa, splitType, breakdown = [] }) {
+  const id = split.id;
+  const existingRows = await tx.splitParticipant.findMany({ where: { splitId: id }, include: { user: true, participant: true }, orderBy: { sortOrder: 'asc' } });
+  const identities = await splitIdentities(tx, id, existingRows);
+  if (!identities.length) return {};
+  let type = String(splitType || split.splitType || 'equal').toLowerCase();
+  const hasBreakdown = breakdown.length > 0;
+  const idOf = (value) => String(value?._id || value?.id || value || '');
+  const submitted = (identity) => breakdown.find((entry) => (identity.user?.id
+    ? idOf(entry.user) === identity.user.id
+    : idOf(entry.participant) === identity.participant.id));
+  const previous = (identity) => existingRows.find((row) => (identity.user?.id ? row.userId === identity.user.id : row.participantId === identity.participant.id));
+  const withIdentity = (rows) => rows.map((row, i) => ({ ...identities[i], amountPaisa: row.amountPaisa, percentageBps: row.percentageBps }));
+  let allocated;
+  if (type === 'percentage') {
+    const entries = identities.map((identity) => ({
+      percentage: Number(submitted(identity)?.percentage ?? (previous(identity)?.percentageBps ?? 0) / 100) || 0,
+    }));
+    const sum = entries.reduce((acc, e) => acc + Math.round(e.percentage * 100), 0);
+    if (sum === 10000) allocated = withIdentity(calculateSplitRows('percentage', totalPaisa, entries));
+    else if (hasBreakdown) throw new TypeError('Percentages must add up to exactly 100%');
+  } else if (type === 'custom' || type === 'item_based') {
+    const amounts = identities.map((identity) => (hasBreakdown ? toPaisa(submitted(identity)?.amount ?? 0) : previous(identity)?.amountPaisa ?? 0n));
+    if (amounts.reduce((sum, paisa) => sum + paisa, 0n) === totalPaisa) {
+      allocated = identities.map((identity, i) => ({ ...identity, amountPaisa: amounts[i], percentageBps: null }));
+    } else if (hasBreakdown) throw new RangeError('Shares must add up to the bill total');
+  }
+  if (!allocated) {
+    type = 'equal';
+    allocated = equalRows(totalPaisa, identities);
+  }
+  const rows = [];
+  for (const [sortOrder, row] of allocated.entries()) {
+    const existing = previous(row);
+    const values = { displayName: row.displayName || row.user?.name || row.participant?.name || 'Participant', email: row.user?.email || row.participant?.email || null, amountPaisa: row.amountPaisa, percentageBps: row.percentageBps, sortOrder };
+    rows.push(existing
+      ? await tx.splitParticipant.update({ where: { id: existing.id }, data: values })
+      : await tx.splitParticipant.create({ data: { splitId: id, userId: row.user?.id || null, participantId: row.user ? null : row.participant.id, status: 'UNPAID', ...values } }));
+  }
+  await reconcileSplitParticipants(tx, id, rows.map((r) => r.id), totalPaisa);
+  return { splitType: type, breakdown: legacyBreakdown(rows), totalPaisa, status: 'calculated', calculatedAt: new Date() };
+}
+
+/** Bring shares in line after someone joined or left. Finalized splits never change. */
+export async function syncSplitMembers(splitId) {
+  return getPrisma().$transaction(async (tx) => {
+    await lockSplit(tx, splitId);
+    const split = await tx.split.findUnique({ where: { id: splitId } });
+    if (!split || split.status === 'finalized') return false;
+    const update = await reallocateSplit(tx, split, { totalPaisa: split.totalPaisa ?? toPaisa(split.totalAmount) });
+    await tx.split.update({ where: { id: splitId }, data: update });
+    return true;
+  });
+}
+
+const FINALIZED = () => new AppError(409, 'This split is finalized and can no longer be changed', 'SPLIT_FINALIZED');
+
 export async function updateOwnedSplit({ id, ownerId, data }) {
   const prisma = getPrisma();
   return prisma.$transaction(async (tx) => {
+    await lockSplit(tx, id);
     const split = await tx.split.findFirst({ where: { id, createdBy: ownerId } });
     if (!split) return null;
+    const changesShares = Boolean(data.receiptId || data.totalAmount !== undefined || data.breakdown?.length || data.splitType);
+    if (split.status === 'finalized') {
+      if (changesShares || data.status) throw FINALIZED();
+      if (data.ensureMembers) return loadSplitDto(tx, id);
+    }
+    // Finalizing goes through finalizeOwnedSplit (owed totals + session:completed event).
+    if (data.status === 'finalized') throw new TypeError('Use the finalize endpoint to finalize a split');
     const update = {};
     if (data.receiptId) {
       const receipt = await tx.receipt.findFirst({ where: { id: data.receiptId, createdBy: ownerId } });
@@ -420,79 +502,16 @@ export async function updateOwnedSplit({ id, ownerId, data }) {
     } else if (data.totalAmount !== undefined) {
       update.totalPaisa = toPaisa(data.totalAmount); update.totalAmount = moneyNumber(update.totalPaisa);
     }
-    if (data.splitType) update.splitType = String(data.splitType);
     if (data.notes !== undefined) update.notes = String(data.notes).slice(0, 2000);
-    // Finalizing goes through finalizeOwnedSplit (owed totals + session:completed event).
-    if (data.status === 'finalized') throw new TypeError('Use the finalize endpoint to finalize a split');
-    if (data.status) update.status = String(data.status);
-    // Everyone who belongs to this split: live-session participants and group
-    // members (a group join does not create a session participant), falling
-    // back to the split's existing rows for direct splits.
-    const [memberships, groupMembers, existingRows] = await Promise.all([
-      tx.sessionParticipant.findMany({ where: { session: { splitId: id }, leftAt: null }, include: { user: true, participant: true }, orderBy: { joinedAt: 'asc' } }),
-      tx.groupMember.findMany({ where: { group: { splitId: id }, removedAt: null }, include: { user: true }, orderBy: { joinedAt: 'asc' } }),
-      tx.splitParticipant.findMany({ where: { splitId: id, amountPaisa: { gt: 0n } }, include: { user: true, participant: true }, orderBy: { sortOrder: 'asc' } }),
-    ]);
-    const identities = [];
-    const seen = new Set();
-    const addIdentity = (entry, user, participant) => {
-      const key = user?.id ? `u:${user.id}` : participant?.id ? `p:${participant.id}` : null;
-      if (!key || seen.has(key)) return;
-      seen.add(key);
-      identities.push({ entry, user, participant });
-    };
-    memberships.forEach((row) => addIdentity(row, row.user, row.participant));
-    groupMembers.forEach((row) => addIdentity(row, row.user, null));
-    if (!identities.length) existingRows.forEach((row) => addIdentity(row, row.user, row.participant));
-
-    const hasBreakdown = Array.isArray(data.breakdown) && data.breakdown.length > 0;
-    if (identities.length && (data.receiptId || data.totalAmount !== undefined || data.ensureMembers || hasBreakdown)) {
-      const totalPaisa = update.totalPaisa ?? split.totalPaisa ?? toPaisa(split.totalAmount);
-      let type = String(data.splitType || split.splitType || 'equal').toLowerCase();
-      const idOf = (value) => String(value?._id || value?.id || value || '');
-      const submitted = (identity) => (data.breakdown || []).find((entry) => {
-        const uid = idOf(entry.user); const pid = idOf(entry.participant);
-        return (identity.user?.id && uid === identity.user.id) || (identity.participant?.id && pid === identity.participant.id);
-      });
-      const previous = (identity) => existingRows.find((row) => (identity.user?.id && row.userId === identity.user.id) || (identity.participant?.id && row.participantId === identity.participant.id));
-      let allocated;
-      if (type === 'percentage') {
-        // Submitted percentages win; otherwise keep the stored ones (e.g. the bill total changed).
-        const entries = identities.map((identity) => {
-          const sent = submitted(identity);
-          const pct = sent?.percentage ?? (previous(identity)?.percentageBps ?? 0) / 100;
-          return { percentage: Number(pct) || 0 };
-        });
-        const sum = entries.reduce((acc, e) => acc + Math.round(e.percentage * 100), 0);
-        if (sum === 10000) {
-          allocated = calculateSplitRows('percentage', totalPaisa, entries).map((row, i) => ({ ...identities[i], amountPaisa: row.amountPaisa, percentageBps: row.percentageBps }));
-        } else if (hasBreakdown) {
-          throw new TypeError('Percentages must add up to exactly 100%');
-        }
-      } else if (type === 'custom' && hasBreakdown) {
-        const entries = identities.map((identity) => ({ amount: Number(submitted(identity)?.amount ?? 0) }));
-        allocated = calculateSplitRows('custom', totalPaisa, entries).map((row, i) => ({ ...identities[i], amountPaisa: row.amountPaisa, percentageBps: null }));
-      }
-      if (!allocated) {
-        // Equal split, or a custom/percentage split that cannot be carried over to a new total.
-        type = 'equal';
-        allocated = equalRows(totalPaisa, identities);
-      }
-      update.splitType = type;
-      const rows = [];
-      for (const [sortOrder, row] of allocated.entries()) {
-        const userId = row.user?.id || null; const participantId = userId ? null : row.participant?.id || null;
-        const existing = await tx.splitParticipant.findFirst({ where: { splitId: id, ...(userId ? { userId } : { participantId }) } });
-        const values = { displayName: row.entry.displayName || row.user?.name || row.participant?.name || 'Participant', email: row.entry.email || row.user?.email || row.participant?.email || null, amountPaisa: row.amountPaisa, percentageBps: row.percentageBps, sortOrder };
-        const saved = existing ? await tx.splitParticipant.update({ where: { id: existing.id }, data: values }) : await tx.splitParticipant.create({ data: { splitId: id, userId, participantId, status: 'UNPAID', ...values } });
-        rows.push(saved);
-      }
-      await reconcileSplitParticipants(tx, id, rows.map((r) => r.id), totalPaisa);
-      update.breakdown = legacyBreakdown(rows);
-      if (!data.status) { update.status = 'calculated'; update.calculatedAt = new Date(); }
+    if (changesShares || data.ensureMembers) {
+      Object.assign(update, await reallocateSplit(tx, split, {
+        totalPaisa: update.totalPaisa ?? split.totalPaisa ?? toPaisa(split.totalAmount),
+        splitType: data.splitType, breakdown: data.breakdown || [],
+      }));
     }
+    if (data.status) update.status = String(data.status);
     await tx.split.update({ where: { id }, data: update });
-    return toSplitDto(await tx.split.findUnique({ where: { id }, include: includeSplit }));
+    return loadSplitDto(tx, id);
   });
 }
 
@@ -539,11 +558,13 @@ export async function updateSplitParticipantStatus({ splitId, index, actorId, am
 export async function updateSplitContributions({ id, ownerId, contributions }) {
   const prisma = getPrisma();
   return prisma.$transaction(async (tx) => {
+    await lockSplit(tx, id);
     const split = await tx.split.findFirst({
       where: { id, createdBy: ownerId },
       include: includeSplit,
     });
     if (!split) return { status: 'not-found' };
+    if (split.status === 'finalized') throw FINALIZED();
 
     const totalPaisa = split.totalPaisa ?? toPaisa(split.totalAmount);
     const allocatedContributions = validateAndAllocateContributions(totalPaisa, contributions, { defaultPayerId: ownerId });
@@ -608,6 +629,7 @@ export async function updateSplitContributions({ id, ownerId, contributions }) {
 export async function finalizeOwnedSplit(id, ownerId) {
   const prisma = getPrisma();
   const result = await prisma.$transaction(async (tx) => {
+    await lockSplit(tx, id);
     const split = await tx.split.findFirst({ where: { id, createdBy: ownerId }, include: { relationalParticipants: true } });
     if (!split) return 'not-found';
     if (split.status === 'finalized') return 'already';

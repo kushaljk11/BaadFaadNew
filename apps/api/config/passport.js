@@ -2,6 +2,7 @@ import './env.js';
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { findOrCreateOAuthUser } from "../repositories/user.repository.js";
+import { oauthStateStore } from "../utils/oauthState.js";
 import { generateToken } from "../utils/generateToken.js";
 
 let isPassportConfigured = false;
@@ -30,6 +31,7 @@ const configurePassport = () => {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL,
+        store: oauthStateStore,
       },
       async (accessToken, refreshToken, profile, done) => {
         try {

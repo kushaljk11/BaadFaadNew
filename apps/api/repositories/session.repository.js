@@ -50,12 +50,20 @@ export async function createSessionForSplit({ id, name, splitId, ownerId, qrCode
     if (existing) return { status: 'exists', session: toSessionDto(existing) };
     const user = await tx.user.findUnique({ where: { id: ownerId } });
     if (!user) return { status: 'forbidden' };
+    // Friends named when the split was created are part of the session from the start.
+    const friends = await tx.splitParticipant.findMany({
+      where: { splitId, OR: [{ participantId: { not: null } }, { userId: { not: ownerId } }] },
+      orderBy: { sortOrder: 'asc' },
+    });
     const legacyHost = { _id: crypto.randomUUID(), user: ownerId, name: user.name, email: user.email, joinedAt: new Date() };
     const session = await tx.session.create({
       data: {
         id, name, splitId, qrCode, endDate,
         participants: [legacyHost],
-        relationalParticipants: { create: { userId: ownerId, displayName: user.name, email: user.email, isHost: true } },
+        relationalParticipants: { create: [
+          { userId: ownerId, displayName: user.name, email: user.email, isHost: true },
+          ...friends.map((row) => ({ userId: row.userId, participantId: row.participantId, displayName: row.displayName, email: row.userId ? row.email : null })),
+        ] },
       },
       include: participantInclude,
     });

@@ -1,8 +1,9 @@
 /**
  * @file templates/nudge.templates.js
  * @description Branded HTML email template for payment nudge reminders.
- * Returns { subject, text, html } ready for Mailjet.
+ * Returns { subject, text, html }.
  */
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 /** BaadFaad brand colour palette for email templates. */
 const BRAND_COLORS = {
@@ -19,7 +20,6 @@ const BRAND_COLORS = {
  * Build a branded nudge-reminder email.
  * @param {Object} opts
  * @param {string} opts.recipientName
- * @param {string} opts.senderName
  * @param {string} opts.groupName
  * @param {string} opts.amount
  * @param {string} opts.currency
@@ -29,7 +29,6 @@ const BRAND_COLORS = {
  */
 const createNudgeTemplate = ({
 	recipientName = "Friend",
-	senderName = "Your friend",
 	groupName = "your group",
 	amount = "0",
 	currency = "NPR",
@@ -38,7 +37,7 @@ const createNudgeTemplate = ({
 }) => {
 	const subject = `Friendly reminder: ${currency} ${amount} pending in ${groupName}`;
 
-	const text = `Hi ${recipientName},\n\nGentle reminder from ${senderName} for your pending share in ${groupName}.\nPending amount: ${currency} ${amount}\nDue date: ${dueDate}\nPay here: ${payLink}\n\n- BaadFaad`;
+	const text = `Hi ${recipientName},\n\nThis is a gentle reminder about your pending share in ${groupName}.\nPending amount: ${currency} ${amount}\nDue date: ${dueDate}\nPay here: ${payLink}\n\n- BaadFaad`;
 
 	const html = `
 	<div style="background:${BRAND_COLORS.pageBg};padding:24px;font-family:Arial,sans-serif;color:${BRAND_COLORS.textDark};">
@@ -50,16 +49,16 @@ const createNudgeTemplate = ({
 			</tr>
 			<tr>
 				<td style="padding:24px;line-height:1.6;">
-					<p style="margin:0 0 12px;font-size:16px;">Hi ${recipientName},</p>
+					<p style="margin:0 0 12px;font-size:16px;">Hi ${escapeHtml(recipientName)},</p>
 					<p style="margin:0 0 12px;color:${BRAND_COLORS.textMuted};">
-						Gentle reminder from <strong>${senderName}</strong> for your pending share in <strong>${groupName}</strong>.
+						This is a gentle reminder about your pending share in <strong>${escapeHtml(groupName)}</strong>.
 					</p>
 					<div style="margin:16px 0;padding:16px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;">
 						<p style="margin:0;font-size:14px;color:${BRAND_COLORS.textMuted};">Pending Amount</p>
-						<p style="margin:4px 0 0;font-size:28px;font-weight:700;color:${BRAND_COLORS.primaryDark};">${currency} ${amount}</p>
-						<p style="margin:8px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Due: ${dueDate}</p>
+						<p style="margin:4px 0 0;font-size:28px;font-weight:700;color:${BRAND_COLORS.primaryDark};">${escapeHtml(currency)} ${escapeHtml(amount)}</p>
+						<p style="margin:8px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Due: ${escapeHtml(dueDate)}</p>
 					</div>
-					<a href="${payLink}" style="display:inline-block;margin-top:8px;background:${BRAND_COLORS.primaryDark};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:700;">
+					<a href="${escapeHtml(payLink)}" style="display:inline-block;margin-top:8px;background:${BRAND_COLORS.primaryDark};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:700;">
 						Settle Now
 					</a>
 					<p style="margin:20px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Keep friendships smooth. Split smart with BaadFaad.</p>

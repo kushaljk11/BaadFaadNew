@@ -313,3 +313,84 @@ test('PWA manifest, service worker, and offline deep links are available', async
   await page.goto('/about');
   await expect(page.locator('body')).toContainText('Students');
 });
+
+const signIn = (page, user = { id: 'host-1', name: 'Host', email: 'host@example.test' }) => page.addInitScript((u) => {
+  localStorage.setItem('token', 'browser-test-token');
+  localStorage.setItem('user', JSON.stringify(u));
+}, user);
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+
+test('receipt discounts, corrections and item assignments reach the breakdown', async ({ page }) => {
+  await signIn(page);
+  const breakdown = [
+    { _id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', amount: 0 },
+    { _id: 'row-2', participant: { _id: 'guest-1', name: 'Guest' }, name: 'Guest', amount: 0 },
+  ];
+  let saved = null;
+  await page.route('**/api/bills/parse', (route) => route.fulfill(json({
+    restaurant: 'Bota', items: [{ name: 'Thali', quantity: 1, unit_price: 600, total_price: 600 }, { name: 'Misread', quantity: 1, unit_price: 50, total_price: 50 }], grand_total: 550,
+  })));
+  await page.route('**/api/receipts', async (route) => {
+    saved = route.request().postDataJSON();
+    await route.fulfill(json({ receipt: { _id: 'receipt-1' } }, 201));
+  });
+  await page.route('**/api/splits/split-d', (route) => route.fulfill(json({ split: {
+    _id: 'split-d', createdBy: 'host-1', splitType: 'equal', status: 'calculated', totalAmount: saved?.totalAmount ?? 0, breakdown,
+    receipt: saved && { items: saved.items },
+  } })));
+  await page.goto('/split/scan?splitId=split-d&type=session');
+  await page.locator('#fileUpload').setInputFiles({ name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+  await expect(page.getByText('Discount')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove 1x Misread' }).click();
+  await page.getByLabel('Item Name').fill('Coke');
+  await page.getByLabel('Assign To').selectOption('guest-1');
+  await page.getByLabel('Price (NPR)').fill('100');
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await assertNoSeriousAccessibilityViolations(page);
+  await page.getByRole('button', { name: 'Calculate Split' }).click();
+  await expect(page).toHaveURL(/\/split\/breakdown/);
+  // 600 + 100 less the Rs 100 discount
+  expect(saved.totalAmount).toBe(600);
+  const coke = page.getByRole('group', { name: 'Who shared Coke' });
+  await expect(coke.getByRole('button', { name: 'Guest' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(coke.getByRole('button', { name: 'Host' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a waiting guest follows the host without live updates', async ({ page }) => {
+  await signIn(page, { id: 'guest-1', name: 'Host', email: 'g@example.test' });
+  let total = 0;
+  await page.route('**/api/session/s-1', (route) => route.fulfill(json({ name: 'Dinner', participants: [
+    { user: { _id: 'host-1' }, name: 'Host', isHost: true }, { user: { _id: 'guest-1' }, name: 'Host', isHost: false },
+  ] })));
+  await page.route('**/api/splits/split-w', (route) => route.fulfill(json({ split: { _id: 'split-w', createdBy: 'host-1', splitType: 'equal', totalAmount: total, breakdown: [] } })));
+  await page.goto('/split/joined?splitId=split-w&sessionId=s-1&type=session');
+  // Same name as the host, but only one row is "You" and it is not the host.
+  await expect(page.getByRole('main').getByText('You', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Waiting for host...')).toBeVisible();
+  await expect(page.getByText('Auto-refresh')).toBeVisible();
+  total = 500;
+  await expect(page).toHaveURL(/\/split\/breakdown\?splitId=split-w/, { timeout: 12000 });
+});
+
+test('eSewa checkout submits the signed form from the browser', async ({ page }) => {
+  await signIn(page);
+  await page.route('**/api/payment/initiate-payment', (route) => route.fulfill(json({ url: 'https://wallet.example.test/form', method: 'POST', fields: { total_amount: '50', signature: 'abc=' } })));
+  let posted = null;
+  await page.route('https://wallet.example.test/**', async (route) => {
+    posted = { method: route.request().method(), body: new URLSearchParams(route.request().postData()) };
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Wallet</h1>' });
+  });
+  await page.goto('/payment?amount=50&gateway=esewa');
+  await page.getByRole('button', { name: /^Pay / }).click();
+  await expect(page.getByRole('heading', { name: 'Wallet' })).toBeVisible();
+  expect(posted.method).toBe('POST');
+  expect(posted.body.get('signature')).toBe('abc=');
+});
+
+test('a failed guest login tells the visitor', async ({ page }) => {
+  await page.route('**/api/auth/continue', (route) => route.fulfill(json({ message: 'Server is busy' }, 503)));
+  await page.goto('/login');
+  await page.getByLabel('Full Name').fill('Asha');
+  await page.getByRole('button', { name: /continue/i }).last().click();
+  await expect(page.getByRole('alert')).toHaveText('Server is busy');
+});

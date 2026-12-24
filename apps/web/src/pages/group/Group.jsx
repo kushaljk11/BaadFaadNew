@@ -26,9 +26,12 @@ export default function Group() {
       try {
         const userData = JSON.parse(localStorage.getItem("user") || "{}");
         const userId = userData._id || userData.id;
-        const res = await api.get("/groups");
-        const payload = res.data;
-        let all = Array.isArray(payload) ? payload : payload.data || payload.groups || [];
+        let all = [];
+        for (let page = 1, pages = 1; page <= pages; page += 1) {
+          const { data: payload } = await api.get("/groups", { params: { page, limit: 100 } });
+          all = all.concat(Array.isArray(payload) ? payload : payload.data || payload.groups || []);
+          pages = payload.pagination?.totalPages || 1;
+        }
         if (userId) {
           all = all.filter((g) => {
             const createdBy = g.createdBy?._id || g.createdBy?.id || g.createdBy || "";

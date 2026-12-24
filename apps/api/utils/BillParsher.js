@@ -5,26 +5,7 @@
  * with line items, subtotal, tax, and grand_total.
  */
 import { GoogleGenAI } from "@google/genai";
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const envCandidates = [
-  process.env.BACKEND_ENV_PATH,
-  path.join(__dirname, "..", ".env"),
-  path.join(__dirname, "..", "..", ".env"),
-  path.join(__dirname, "..", "..", "..", ".env"),
-  path.join(__dirname, "..", "..", "..", "..", ".env"),
-  path.join(process.cwd(), ".env"),
-].filter(Boolean);
-
-for (const envPath of envCandidates) {
-  const result = dotenv.config({ path: envPath });
-  if (!result.error) break;
-}
+import "../config/env.js";
 
 /**
  * Extract the first valid JSON object/array from an AI text response.
@@ -84,6 +65,7 @@ Extract bill contents and return ONLY JSON.
 
 Format:
 {
+  "restaurant":"",
   "items":[
     {
       "name":"",
@@ -94,8 +76,13 @@ Format:
   ],
   "subtotal":0,
   "tax":0,
+  "service_charge":0,
+  "discount":0,
   "grand_total":0
 }
+
+grand_total is the final amount the customer paid, after tax, service charge and discount.
+Do not list tax, service charge or discount as items.
 `,
             },
             {

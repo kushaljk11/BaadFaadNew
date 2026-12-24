@@ -166,19 +166,14 @@ test('Case 7: Contribution totals do not match bill (validation error)', () => {
   assert.equal(summary.remaining, 300);
 });
 
-test('Case 8: Group with 4 registered users - session completion retains group on dashboards of all 4 users', async () => {
+test('Case 8: Group with 4 registered users - session completion retains group on dashboards of all 4 users', {
+  skip: process.env.RUN_DB_TESTS === '1' ? false : 'set RUN_DB_TESTS=1 to run PostgreSQL integration tests',
+}, async () => {
   const { getPrisma } = await import('../config/prisma.js');
   const { createSessionForSplit, joinSessionAsUser } = await import('../repositories/session.repository.js');
   const { createSplitRecord, finalizeOwnedSplit } = await import('../repositories/split.repository.js');
   const { listGroupsForUser } = await import('../repositories/group.repository.js');
   const prisma = getPrisma();
-
-  // Only run if database is connected
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch {
-    return; // skip if DB not available in this test runner context
-  }
 
   const userA = crypto.randomUUID();
   const userB = crypto.randomUUID();
@@ -236,10 +231,11 @@ test('Case 8: Group with 4 registered users - session completion retains group o
     assert.ok(groupsC.some((g) => g.name === 'Pokhara Trip'));
     assert.ok(groupsD.some((g) => g.name === 'Pokhara Trip'));
   } finally {
-    await prisma.group.deleteMany({ where: { name: 'Pokhara Trip' } }).catch(() => {});
-    await prisma.session.deleteMany({ where: { name: 'Pokhara Trip' } }).catch(() => {});
-    await prisma.split.deleteMany({ where: { name: 'Pokhara Trip' } }).catch(() => {});
-    await prisma.user.deleteMany({ where: { id: { in: [userA, userB, userC, userD] } } }).catch(() => {});
+    // Only ever remove what this test created.
+    await prisma.group.deleteMany({ where: { createdBy: userA } });
+    await prisma.session.deleteMany({ where: { split: { createdBy: userA } } });
+    await prisma.split.deleteMany({ where: { createdBy: userA } });
+    await prisma.user.deleteMany({ where: { id: { in: [userA, userB, userC, userD] } } });
   }
 });
 

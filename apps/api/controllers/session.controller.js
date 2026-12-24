@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
-import { getIO } from '../config/socket.js';
+import { broadcastSplitEvent, getIO } from '../config/socket.js';
+import { syncSplitMembers } from '../repositories/split.repository.js';
 import {
   createSessionForSplit,
   findSessionForUser,
@@ -16,6 +17,10 @@ import { webBaseUrl } from '../utils/publicUrl.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validUuid = (value) => UUID.test(String(value ?? ''));
+// Someone joined or left: give everyone the right share, even after the bill was saved.
+const resync = async (session) => {
+  if (await syncSplitMembers(session.splitId)) broadcastSplitEvent(session.splitId, 'split:updated');
+};
 
 export const createSession = async (req, res) => {
   try {
@@ -73,6 +78,7 @@ export const joinSession = async (req, res) => {
     if (result.status === 'expired') return res.status(400).json({ message: 'Session has expired' });
     if (result.status === 'invalid-invitation') return res.status(403).json({ message: 'Invitation is invalid, expired, or revoked' });
     if (result.status === 'user-not-found') return res.status(401).json({ message: 'User not found' });
+    if (result.status === 'joined') await resync(result.session);
     const joinedIndex = result.session.participants.findIndex((participant) => participant.user?.id === req.user.id);
     const flatParticipants = result.session.participants.map((participant) => ({
       _id: participant._id, name: participant.name, email: participant.email, joinedAt: participant.joinedAt,
@@ -104,6 +110,7 @@ export const addGuest = async (req, res) => {
     if (result.status === 'not-found') return res.status(404).json({ message: 'Session not found' });
     if (result.status === 'expired') return res.status(400).json({ message: 'Session has expired' });
     if (result.status === 'full') return res.status(400).json({ message: 'This session is full' });
+    await resync(result.session);
     const participants = flatten(result.session);
     try {
       getIO().to(sessionId).emit('participant-joined', { participants, newParticipant: participants.at(-1) });
@@ -121,6 +128,7 @@ export const removeGuest = async (req, res) => {
     const result = await removeGuestFromSession({ sessionId, hostId: req.user.id, sessionParticipantId: participantId });
     if (result.status === 'forbidden') return res.status(403).json({ message: 'Only the host can remove guests' });
     if (result.status === 'not-found') return res.status(404).json({ message: 'Guest not found' });
+    await resync(result.session);
     try {
       getIO().to(sessionId).emit('participant-joined', { participants: flatten(result.session) });
     } catch { /* socket is non-critical */ }

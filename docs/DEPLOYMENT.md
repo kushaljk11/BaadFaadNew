@@ -1,6 +1,11 @@
 # Deployment
 
-Neon (database) → Render (API) → Vercel (web). Do them in this order.
+Neon (database) → API → Vercel (web). Do them in this order.
+
+The API runs on Render or on Vercel:
+
+- **Render** (section 2) keeps one server running, so Socket.IO live updates work and migrations run on every deploy.
+- **Vercel** (project root `apps/api`, same environment variables) has no Socket.IO; the web app refreshes itself every few seconds instead. Its build does **not** run migrations: run `npx prisma migrate deploy` in `apps/api` with the production `DIRECT_URL` before deploying a schema change. Rate limits are counted per serverless instance.
 
 ## 1. Neon
 
@@ -54,13 +59,10 @@ KHALTI_SECRET_KEY=
 KHALTI_PAYMENT_URL=https://a.khalti.com/api/v2/epayment/initiate/
 KHALTI_VERIFICATION_URL=https://a.khalti.com/api/v2/epayment/lookup/
 
-MAIL_PROVIDER=mailjet
+EMAIL_USER=<gmail address>
+EMAIL_PASS=<Google app password>
 MAIL_FROM_EMAIL=
 CONTACT_EMAIL=
-MAILJET_API_KEY=
-MAILJET_SECRET_KEY=
-EMAIL_USER=
-EMAIL_PASS=
 ```
 
 Notes

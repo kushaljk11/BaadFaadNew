@@ -1,8 +1,9 @@
 /**
  * @file templates/payment.templates.js
  * @description Branded HTML email template for payment confirmation receipts.
- * Returns { subject, text, html } ready for Mailjet.
+ * Returns { subject, text, html }.
  */
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 /** BaadFaad brand colour palette for email templates. */
 const BRAND_COLORS = {
@@ -52,17 +53,17 @@ export const createPaymentTemplate = ({
 			</tr>
 			<tr>
 				<td style="padding:24px;line-height:1.6;">
-					<p style="margin:0 0 12px;font-size:16px;">Hi ${recipientName},</p>
+					<p style="margin:0 0 12px;font-size:16px;">Hi ${escapeHtml(recipientName)},</p>
 					<p style="margin:0 0 12px;color:${BRAND_COLORS.textMuted};">
-						Your payment has been recorded successfully for <strong>${groupName}</strong>.
+						Your payment has been recorded successfully for <strong>${escapeHtml(groupName)}</strong>.
 					</p>
 					<div style="margin:16px 0;padding:16px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;">
 						<p style="margin:0;font-size:14px;color:${BRAND_COLORS.textMuted};">Amount Paid</p>
-						<p style="margin:4px 0 10px;font-size:28px;font-weight:700;color:${BRAND_COLORS.primaryDark};">${currency} ${amount}</p>
-						<p style="margin:0;font-size:13px;color:${BRAND_COLORS.textMuted};">Paid to: ${paidTo}</p>
-						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Method: ${paymentMethod}</p>
-						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Date: ${paymentDate}</p>
-						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Txn ID: ${transactionId}</p>
+						<p style="margin:4px 0 10px;font-size:28px;font-weight:700;color:${BRAND_COLORS.primaryDark};">${escapeHtml(currency)} ${escapeHtml(amount)}</p>
+						<p style="margin:0;font-size:13px;color:${BRAND_COLORS.textMuted};">Paid to: ${escapeHtml(paidTo)}</p>
+						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Method: ${escapeHtml(paymentMethod)}</p>
+						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Date: ${escapeHtml(paymentDate)}</p>
+						<p style="margin:2px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Txn ID: ${escapeHtml(transactionId)}</p>
 					</div>
 					<p style="margin:16px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Keep this email as your payment reference.</p>
 				</td>

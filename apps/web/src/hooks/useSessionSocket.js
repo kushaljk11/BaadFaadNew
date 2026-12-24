@@ -8,6 +8,7 @@
  *   granted (e.g. the page mounted a moment before the join API finished)
  * - Auto-rejoins the room after a reconnect and triggers onReconnect so the
  *   page can reconcile with authoritative server state
+ * - Falls back to refreshing every few seconds when Socket.IO is unavailable
  * - Symmetrical listener cleanup (socket.off) preventing leaks and duplicate updates
  *
  * @module hooks/useSessionSocket
@@ -15,6 +16,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import socket, { ensureSocketConnected } from "../config/socket";
+import useAutoRefresh from "./useAutoRefresh";
 
 const SPLIT_EVENTS = ["split:updated", "contribution:updated", "settlement:updated", "session:completed"];
 const JOIN_RETRY_DELAYS = [1000, 2500, 5000];
@@ -49,7 +51,7 @@ function joinRoom(roomId) {
  * @param {(data: { path: string }) => void} [onHostNavigate] - called when the host redirects everyone
  * @param {(data: object) => void} [onItemsUpdate] - called when the host updates bill items
  * @param {() => void} [onReconnect] - called after a reconnect to refetch authoritative server state
- * @returns {{ connectionStatus: 'connected' | 'reconnecting' | 'disconnected' }}
+ * @returns {{ connectionStatus: 'connected' | 'polling' | 'reconnecting' | 'disconnected' }}
  */
 export default function useSessionSocket(
   sessionId,
@@ -107,7 +109,9 @@ export default function useSessionSocket(
     };
   }, [sessionId]);
 
-  return { connectionStatus };
+  useAutoRefresh(onReconnect, Boolean(sessionId));
+  const polling = connectionStatus !== "connected" && Boolean(onReconnect) && navigator.onLine;
+  return { connectionStatus: polling ? "polling" : connectionStatus };
 }
 
 /**
@@ -118,8 +122,10 @@ export default function useSessionSocket(
  * @param {string|null} roomId - session or group id to join
  * @param {string|null} splitId - only events for this split trigger onChange
  * @param {(event: string, data: object) => void} onChange
+ * @param {{ poll?: boolean }} [options] - poll when offline; not needed next to useSessionSocket
  */
-export function useSplitEvents(roomId, splitId, onChange) {
+export function useSplitEvents(roomId, splitId, onChange, { poll = false } = {}) {
+  useAutoRefresh(onChange, poll && Boolean(roomId));
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;

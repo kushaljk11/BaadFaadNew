@@ -3,6 +3,7 @@
  * @description Branded HTML email template for detailed split summary.
  * Includes per-participant breakdown table. Returns { subject, text, html }.
  */
+import { escapeHtml } from '../utils/escapeHtml.js';
 
 /** BaadFaad brand colour palette for email templates. */
 const BRAND_COLORS = {
@@ -25,7 +26,7 @@ function buildParticipantRows(participants) {
 		.map(
 			(p) => `
 		<tr>
-			<td style="padding:8px 12px;border-bottom:1px solid ${BRAND_COLORS.border};font-size:14px;">${p.name}</td>
+			<td style="padding:8px 12px;border-bottom:1px solid ${BRAND_COLORS.border};font-size:14px;">${escapeHtml(p.name)}</td>
 			<td style="padding:8px 12px;border-bottom:1px solid ${BRAND_COLORS.border};font-size:14px;text-align:right;">NPR ${Number(p.share).toLocaleString()}</td>
 			<td style="padding:8px 12px;border-bottom:1px solid ${BRAND_COLORS.border};font-size:14px;text-align:right;color:${BRAND_COLORS.primaryDark};">NPR ${Number(p.amountPaid).toLocaleString()}</td>
 			<td style="padding:8px 12px;border-bottom:1px solid ${BRAND_COLORS.border};font-size:14px;text-align:right;color:${p.balanceDue > 0 ? "#ef4444" : BRAND_COLORS.primaryDark};">${p.balanceDue > 0 ? "NPR " + Number(p.balanceDue).toLocaleString() : "Settled"}</td>
@@ -97,16 +98,16 @@ Thanks for using BaadFaad!`;
 
 			<tr>
 				<td style="padding:24px;line-height:1.6;">
-					<p style="margin:0 0 12px;font-size:16px;">Hi ${recipientName},</p>
+					<p style="margin:0 0 12px;font-size:16px;">Hi ${escapeHtml(recipientName)},</p>
 					<p style="margin:0 0 16px;color:${BRAND_COLORS.textMuted};">
-						Here's the detailed split summary for <strong>${groupName}</strong>.
+						Here's the detailed split summary for <strong>${escapeHtml(groupName)}</strong>.
 					</p>
 
 					<!-- Total Bill Card -->
 					<div style="margin:0 0 20px;padding:16px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;">
 						<p style="margin:0;font-size:13px;color:${BRAND_COLORS.textMuted};text-transform:uppercase;letter-spacing:1px;">Total Bill</p>
 						<p style="margin:4px 0 0;font-size:32px;font-weight:700;color:${BRAND_COLORS.primaryDark};">NPR ${Number(totalAmount).toLocaleString()}</p>
-						<p style="margin:6px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Split equally among ${participantCount} participant${participantCount !== 1 ? "s" : ""}</p>
+						<p style="margin:6px 0 0;font-size:13px;color:${BRAND_COLORS.textMuted};">Split among ${participantCount} participant${participantCount !== 1 ? "s" : ""}</p>
 					</div>
 
 					<!-- Your Summary -->

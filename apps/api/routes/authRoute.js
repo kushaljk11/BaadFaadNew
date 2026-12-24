@@ -13,6 +13,7 @@
 import express from "express";
 import {getPassport} from "../config/passport.js";
 import  {login, continueAuth}  from "../controllers/authController.js";
+import { frontendBaseUrl } from '../utils/publicUrl.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authContinueBody, authLoginBody } from '../validation/schemas.js';
 
@@ -33,13 +34,12 @@ router.get(
 router.get(
   "/google/callback",
   (req, res, next) => {
-    getPassport().authenticate("google", { session: false })(req, res, next);
+    getPassport().authenticate("google", { session: false, failureRedirect: `${frontendBaseUrl()}/login?error=google` })(req, res, next);
   },
   (req, res) => {
     const { token, user } = req.user;
-    const frontend = (process.env.FRONTEND_URL || 'https://baadfaad.vercel.app').replace(/\/$/, '');
     res.redirect(
-      `${frontend}/auth/callback#token=${encodeURIComponent(token)}&user=${encodeURIComponent(JSON.stringify(user))}`
+      `${frontendBaseUrl()}/auth/callback#token=${encodeURIComponent(token)}&user=${encodeURIComponent(JSON.stringify(user))}`
     );
   }
 );
