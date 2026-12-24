@@ -234,12 +234,12 @@ test('my own payment QR is read from a picture and saved', async ({ page }) => {
   expect(saved).toMatchObject({ method: 'KHALTI', accountId: '9811111111', qrText: 'khalti-qr-text' });
 });
 
-test('Nepali text and Nepali dates are chosen in the menu and remembered', async ({ page }) => {
+test('Nepali text and Nepali dates can be chosen and are remembered', async ({ page }) => {
   await openGroup(page, groupBalance());
   await expect(page.getByText('14 April 2025, paid by Host')).toBeVisible();
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Nepali dates (BS)' }).click();
+  await expect(page.getByRole('button', { name: 'Nepali dates (BS)' })).toHaveCount(1);
+  await page.getByRole('main').getByRole('button', { name: 'Nepali dates (BS)' }).click();
   await page.goto('/group/g-1/settlement');
   await expect(page.getByText('1 Baisakh 2082, paid by Host')).toBeVisible();
   await page.goto('/dashboard');

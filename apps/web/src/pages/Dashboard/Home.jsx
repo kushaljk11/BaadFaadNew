@@ -10,6 +10,7 @@ import { useState, useEffect } from "react";
 import { FaReceipt, FaArrowUp, FaArrowDown, FaCheck, FaChevronRight } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
+import { NepaliDatesButton } from "../../components/layout/Dashboard/LocaleButtons";
 import api from "../../config/config";
 import { formatNPR } from "../../utills/formatNPR";
 import { formatDate, t } from "../../utills/i18n";
@@ -204,6 +205,8 @@ export default function Home() {
           </button>
         )}
       </section>
+
+      <NepaliDatesButton className="mx-auto flex min-h-12 items-center gap-3 rounded-full px-4 text-sm font-medium text-muted hover:bg-white" />
     </DashboardShell>
   );
 }

@@ -7,7 +7,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FaSignOutAlt, FaSignInAlt, FaInfoCircle, FaQuestionCircle, FaWallet } from "react-icons/fa";
 import { useAuth } from "../../../context/authState";
 import { Dialog, Face } from "../../common/kit";
-import LocaleButtons from "./LocaleButtons";
+import { LanguageButton } from "./LocaleButtons";
 import TextSizeButton from "./TextSizeButton";
 import { t } from "../../../utills/i18n";
 
@@ -30,7 +30,7 @@ export default function MoreSheet({ onClose }) {
         </div>
       )}
       {user && <Link to="/pay-me" onClick={onClose} className={row}><FaWallet className="text-lg text-leaf" aria-hidden="true" />{t("How friends pay me")}</Link>}
-      <LocaleButtons className={row} />
+      <LanguageButton className={row} />
       <TextSizeButton className={row} />
       <Link to="/help" onClick={onClose} className={row}><FaQuestionCircle className="text-lg text-leaf" aria-hidden="true" />{t("Get help")}</Link>
       <Link to="/about" onClick={onClose} className={row}><FaInfoCircle className="text-lg text-leaf" aria-hidden="true" />{t("About BaadFaad")}</Link>

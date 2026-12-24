@@ -4,7 +4,7 @@
  */
 import { NavLink } from "react-router-dom";
 import { FaHome, FaPlus, FaUsers, FaInfoCircle, FaQuestionCircle, FaQrcode, FaWallet } from "react-icons/fa";
-import LocaleButtons from "./LocaleButtons";
+import { LanguageButton } from "./LocaleButtons";
 import TextSizeButton from "./TextSizeButton";
 import { t } from "../../../utills/i18n";
 
@@ -16,7 +16,7 @@ const links = [
   { label: "How friends pay me", icon: FaWallet, to: "/pay-me" },
 ];
 const more = [
-  { label: "Get help", icon: FaQuestionCircle, to: "/contact" },
+  { label: "Get help", icon: FaQuestionCircle, to: "/help" },
   { label: "About BaadFaad", icon: FaInfoCircle, to: "/about" },
 ];
 
@@ -37,7 +37,7 @@ export default function SideBar() {
         {links.map((l) => <Item key={l.to} {...l} />)}
       </nav>
       <div className="space-y-1 border-t border-line pt-3">
-        <LocaleButtons className={`${row} font-medium text-ink hover:bg-page`} />
+        <LanguageButton className={`${row} font-medium text-ink hover:bg-page`} />
         <TextSizeButton className={`${row} font-medium text-ink hover:bg-page`} />
         {more.map((l) => <Item key={l.to} {...l} />)}
       </div>

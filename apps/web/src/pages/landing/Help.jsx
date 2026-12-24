@@ -14,7 +14,7 @@ const subjects = [
     ["Do I need an account?", "No. Type your name and start. Sign in with Google if you want to keep a group, or find your bills again on another phone."],
     ["Do my friends need the app?", "No. They scan your QR code or open your link, type their name, and they are in. You can also add a friend by name yourself."],
     ["Does it cost anything?", "No. BaadFaad is free."],
-    ["Can I use it in Nepali?", "Yes. Sign in, open the menu and turn on नेपाली भाषा. You can turn on Nepali dates there too."],
+    ["Can I use it in Nepali?", "Yes. Sign in, open the menu and turn on नेपाली भाषा. For Nepali dates, use the switch at the bottom of the Home screen."],
   ] },
   { name: "Bills and groups", questions: [
     ["The photo was read wrong. What do I do?", "Tap the pencil next to the item and type the right name or price. You can also type the whole bill yourself."],
