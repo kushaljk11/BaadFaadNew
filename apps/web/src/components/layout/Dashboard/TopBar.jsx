@@ -7,6 +7,7 @@ import { FaArrowLeft } from "react-icons/fa";
 import logo from "@root-assets/Logo-01.png";
 import { useAuth } from "../../../context/authState";
 import { Face } from "../../common/kit";
+import ReminderBell from "./ReminderBell";
 import { t } from "../../../utills/i18n";
 
 export default function TopBar({ backTo, onBack, onOpenMore }) {
@@ -32,10 +33,13 @@ export default function TopBar({ backTo, onBack, onOpenMore }) {
             </button>
           )}
         </div>
+        <div className="flex items-center gap-1">
+        {user && <ReminderBell userId={String(user._id || user.id)} />}
         <button type="button" onClick={onOpenMore} aria-haspopup="dialog" aria-label={t("Your account and menu")} className="flex min-h-12 items-center gap-2.5 rounded-xl px-2 hover:bg-page">
           <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">{user?.name || t("Guest")}</span>
           <Face name={user?.name || "Guest"} size="sm" />
         </button>
+        </div>
       </div>
     </header>
   );

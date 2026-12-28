@@ -4,9 +4,9 @@
  *               were added by name.
  * @module pages/group/Nudge
  */
-import { useState } from "react";
-import { useParams } from "react-router-dom";
-import { FaCheckCircle, FaPaperPlane, FaShareAlt } from "react-icons/fa";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { FaBolt, FaCheckCircle, FaChevronDown, FaHistory, FaPaperPlane, FaPen, FaShareAlt } from "react-icons/fa";
 import toast from "react-hot-toast";
 import api from "../../config/config";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
@@ -14,12 +14,51 @@ import { ErrorBanner, SkeletonCard } from "../../components/common/primitives";
 import { Dialog, Face, PageTitle, Progress } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import ShareButtons from "../../components/common/ShareButtons";
+import { Pill } from "../../components/reminder/ReminderParts";
 import useGroupBalance from "../../hooks/useGroupBalance";
 import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
 import { t } from "../../utills/i18n";
-import { reminderText } from "../../utills/payment";
+import { firstName, reminderText } from "../../utills/payment";
+import { language, whenText } from "../../utills/reminders";
 import { isEmail } from "../../utills/email";
+
+const AUTO = [[null, "Off"], [1, "After 1 day"], [3, "After 3 days"], [7, "After 7 days"]];
+
+/** Remind whoever owes me by itself, until they pay. */
+function AutoReminders({ groupId, days, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const choose = async (everyDays) => {
+    setBusy(true);
+    try {
+      await api.put(`/reminders/groups/${groupId}/auto`, { everyDays, language: language() });
+      toast.success(everyDays ? t("Automatic reminders are on") : t("Automatic reminders are off"));
+      await onSaved();
+    } catch (err) { toast.error(t(err.response?.data?.message || "Could not save this. Please try again.")); }
+    setBusy(false);
+  };
+  return (
+    <section className="card" aria-labelledby="auto">
+      <h2 id="auto" className="text-xl">{t("Remind them automatically")}</h2>
+      <p className="mb-3 text-base text-muted">{t("Only friends who owe you. We wait until they have read the last one, and stop when they pay.")}</p>
+      <div role="group" aria-labelledby="auto" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {AUTO.map(([value, label]) => <Pill key={label} selected={days === value} disabled={busy} onClick={() => choose(value)}>{t(label)}</Pill>)}
+      </div>
+    </section>
+  );
+}
+
+/** What happened with the last or next reminder to one person. */
+function ReminderNote({ info }) {
+  const { last, planned } = info;
+  if (!last && !planned) return null;
+  return (
+    <p className="mt-3 text-sm text-muted">
+      {planned ? t("Next reminder goes out {0}.", [whenText(planned.scheduledAt)]) : last.readAt ? t("Reminded {0}. They have read it.", [whenText(last.sentAt)]) : t("Reminded {0}. Not read yet.", [whenText(last.sentAt)])}
+      {last?.reaction && !planned && ` ${last.reaction}`}
+    </p>
+  );
+}
 
 /** One field for the address of a friend who has no account. */
 function EmailForm({ person, onSave, onCancel }) {
@@ -72,6 +111,11 @@ export default function Nudge() {
   const [sendingAll, setSendingAll] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [sharing, setSharing] = useState(null);
+  const [reminders, setReminders] = useState(null);
+  const navigate = useNavigate();
+  // Without this the page still shares and emails, as it did before.
+  const loadReminders = useCallback(() => api.get(`/reminders/groups/${groupId}`).then((res) => setReminders(res.data.data)).catch(() => {}), [groupId]);
+  useEffect(() => { loadReminders(); }, [loadReminders]);
   const backTo = `/group/${groupId}/settlement`;
 
   if (state !== "ready") {
@@ -119,6 +163,16 @@ export default function Nudge() {
     } finally { setSending(null); }
   };
 
+  const quickRemind = async (person) => {
+    setSending(person.id);
+    try {
+      const { data } = await api.post("/reminders", { groupId, personId: person.id, quick: true, language: language() });
+      toast.success(data.data.status === "SENT" ? t("Reminder sent to {0}", [person.name]) : t("It is quiet time for {0}. They get it at {1}.", [firstName(person.name), whenText(data.data.scheduledAt)]));
+    } catch (err) { toast.error(t(err.response?.data?.message || "Could not send the reminder.")); }
+    await loadReminders();
+    setSending(null);
+  };
+
   const sendOne = async (person) => {
     const problem = await send(person);
     if (problem) toast.error(problem); else toast.success(t("Reminder sent to {0}", [person.name]));
@@ -144,7 +198,8 @@ export default function Nudge() {
 
   return (
     <DashboardShell backTo={backTo}>
-      <PageTitle title={t("Remind people to pay")}>{t("Send a kind message in the app you both use, or by email.")}</PageTitle>
+      <PageTitle title={t("Remind people to pay")}>{t("Send a kind message here, in the app you both use, or by email.")}</PageTitle>
+      <Link to="/reminders?box=sent" className="flex min-h-12 items-center gap-2 text-base font-bold text-leaf"><FaHistory aria-hidden="true" />{t("Reminders you sent")}</Link>
 
       <section className="card" aria-label={t("Progress")}>
         <p className="text-base">{t("{0} of {1} is paid back", [<strong>{formatNPR(totals.paid)}</strong>, formatNPR(all)])}</p>
@@ -160,16 +215,10 @@ export default function Nudge() {
           </div>
         ) : (
           <ul className="space-y-3">
-            {waiting.map((person) => (
-              <li key={person.id} className="card">
-                <div className="flex items-center gap-3">
-                  <Face name={person.name} />
-                  <p className="min-w-0 flex-1 text-lg font-bold leading-snug wrap-anywhere">
-                    {person.name}
-                    {person.email && <span className="block text-sm font-medium text-muted">{person.email}</span>}
-                  </p>
-                  <p className="shrink-0 font-display text-xl font-bold text-chilli">{formatNPR(person.due)}</p>
-                </div>
+            {waiting.map((person) => {
+              const info = reminders?.people.find((row) => row.id === person.id);
+              const inApp = info && info.blocked !== "NO_ACCOUNT";
+              const others = (
                 <div className="mt-3 space-y-2">
                   <LoadingButton fullWidth icon={<FaShareAlt aria-hidden="true" />} aria-label={t("Remind {0} in a chat", [person.name])} onClick={() => setSharing(person)}>
                     {t("Remind in WhatsApp, Viber…")}
@@ -189,14 +238,41 @@ export default function Nudge() {
                     </button>
                   )}
                 </div>
+              );
+              return (
+              <li key={person.id} className="card">
+                <div className="flex items-center gap-3">
+                  <Face name={person.name} />
+                  <p className="min-w-0 flex-1 text-lg font-bold leading-snug wrap-anywhere">
+                    {person.name}
+                    {person.email && <span className="block text-sm font-medium text-muted">{person.email}</span>}
+                  </p>
+                  <p className="shrink-0 font-display text-xl font-bold text-chilli">{formatNPR(person.due)}</p>
+                </div>
+                {info && <ReminderNote info={info} />}
+                {info && (
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <LoadingButton fullWidth variant={inApp ? "primary" : "outline"} icon={<FaPen aria-hidden="true" />} aria-label={t("Write a reminder to {0}", [person.name])} onClick={() => navigate(`/group/${groupId}/remind/${person.id}`)}>{t("Write a reminder")}</LoadingButton>
+                    {inApp && <LoadingButton fullWidth variant="outline" loading={sending === person.id} loadingText={t("Sending...")} disabled={Boolean(info.blocked) || sendingAll} icon={<FaBolt aria-hidden="true" />} aria-label={t("Quick reminder to {0}", [person.name])} onClick={() => quickRemind(person)}>{t("Quick reminder")}</LoadingButton>}
+                  </div>
+                )}
+                {inApp ? (
+                  <details className="group mt-2">
+                    <summary className="flex min-h-12 items-center justify-center gap-2 text-base font-bold text-leaf">{t("Other ways")}<FaChevronDown className="text-sm transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
+                    {others}
+                  </details>
+                ) : others}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
         {canEmail.length > 1 && (
           <LoadingButton fullWidth className="mt-3" variant="outline" loading={sendingAll} loadingText={t("Sending...")} onClick={sendAll}>{t("Email everyone")}</LoadingButton>
         )}
       </section>
+
+      {reminders && (reminders.isOwed || reminders.autoDays) && <AutoReminders groupId={groupId} days={reminders.autoDays} onSaved={loadReminders} />}
 
       {sharing && (
         <Dialog title={t("Remind {0}", [sharing.name])} onClose={() => setSharing(null)}>

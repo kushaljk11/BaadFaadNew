@@ -202,13 +202,16 @@ export async function decidePaymentClaim({ groupId, claimId, actorId, decision }
   }, TX);
 }
 
+/** The owner may ask about any debt in the group, everyone else only about money owed to them. */
+export const mayRemind = (group, senderId, debt) => group.createdBy === senderId || debt.to === senderId;
+
 /** What one person still owes in a group: all of it for the owner, otherwise only what they owe the sender. */
 export async function groupDebtOf(tx, { groupId, personId, senderId }) {
   const group = await memberGroup(tx, groupId, senderId);
   const splits = await loadGroupSplits(tx, groupId);
   if (!peopleOf(group, splits).has(personId)) return { status: 'not-found' };
   const debts = groupDebts(splits).filter((d) => d.from === personId);
-  const mine = group.createdBy === senderId ? debts : debts.filter((d) => d.to === senderId);
+  const mine = debts.filter((d) => mayRemind(group, senderId, d));
   if (!mine.length) return { status: group.createdBy === senderId ? 'settled' : 'forbidden' };
   return { status: 'ok', group, duePaisa: mine.reduce((total, d) => total + d.paisa, 0n), splitParticipantId: mine[0].forward[0].fromRowId };
 }

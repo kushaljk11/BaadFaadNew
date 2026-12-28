@@ -26,6 +26,10 @@ model User {
   invitationsCreated          Invitation[]
   settlementPaymentsRecorded  SettlementPayment[]
   paymentProfile              PaymentProfile?
+  remindersSent               PaymentReminder[]   @relation("RemindersSent")
+  remindersReceived           PaymentReminder[]   @relation("RemindersReceived")
+  reminderPreference          ReminderPreference?
+  autoReminders               AutoReminder[]
 }
 
 model Participant {
@@ -107,6 +111,7 @@ model Split {
   activities             Activity[]
   /// The shuffle or lucky pick this bill was made from.
   draw                   RandomDraw?
+  reminders              PaymentReminder[]
 
   @@index([createdBy])
   @@index([groupId, createdAt])
@@ -150,6 +155,8 @@ model Group {
   recurringBills    RecurringBill[]
   activities        Activity[]
   draws             RandomDraw[]
+  reminders         PaymentReminder[]
+  autoReminders     AutoReminder[]
 
   @@index([createdBy, createdAt])
   @@index([isActive])
@@ -512,4 +519,99 @@ model Activity {
 
   @@index([groupId, createdAt])
   @@index([splitId, createdAt])
+}
+
+enum ReminderType {
+  FUNNY
+  FRIENDLY
+  POLITE
+  CUSTOM
+}
+
+enum ReminderStatus {
+  SCHEDULED
+  SENT
+  CANCELLED
+  FAILED
+}
+
+/// A reminder from one member to another, shown inside the app. The row is the
+/// message, its place in the queue (SCHEDULED) and the receiver's notification.
+/// Emails to people are a `Nudge`.
+model PaymentReminder {
+  id           String         @id @default(uuid()) @db.Uuid
+  groupId      String         @db.Uuid
+  senderId     String?        @db.Uuid
+  receiverId   String?        @db.Uuid
+  /// The bill it is about; empty means everything the receiver owes.
+  expenseId    String?        @db.Uuid
+  /// Names as they were, so history still reads well when a person or bill is gone.
+  senderName   String
+  receiverName String
+  expenseName  String         @default("")
+  /// What was owed when it was sent, from the server's own balance.
+  amountPaisa  BigInt
+  /// Text with placeholders. `message` is written from it again when it is sent.
+  template     String
+  message      String
+  language     String         @default("en")
+  reminderType ReminderType
+  personality  String?
+  /// MANUAL, QUICK or AUTO
+  origin       String         @default("MANUAL")
+  status       ReminderStatus @default(SCHEDULED)
+  /// Why it was cancelled or failed: SETTLED, SENDER, LEFT, TURNED_OFF or ERROR
+  closedReason String?
+  scheduledAt  DateTime?
+  sentAt       DateTime?
+  readAt       DateTime?
+  /// Counts on the receiver's bell. Comes back when a snooze ends; readAt does not change.
+  unseen       Boolean        @default(false)
+  snoozedUntil DateTime?
+  reaction     String?
+  attempts     Int            @default(0)
+  createdAt    DateTime       @default(now())
+  group        Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender       User?          @relation("RemindersSent", fields: [senderId], references: [id], onDelete: SetNull)
+  receiver     User?          @relation("RemindersReceived", fields: [receiverId], references: [id], onDelete: SetNull)
+  expense      Split?         @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt])
+  @@index([receiverId, status, sentAt])
+  @@index([senderId, createdAt])
+  @@index([groupId, senderId, receiverId, status])
+  @@index([snoozedUntil])
+}
+
+/// How a person likes to send reminders, and how they are willing to get them.
+model ReminderPreference {
+  userId               String   @id @db.Uuid
+  personality          String   @default("COOL_FRIEND")
+  defaultTemplateId    String?
+  notificationsEnabled Boolean  @default(true)
+  acceptAutomatic      Boolean  @default(true)
+  /// The least time between two reminders from the same person in a group.
+  minGapHours          Int      @default(24)
+  /// Minutes after midnight in `timeZone`; both empty when there are no quiet hours.
+  quietStart           Int?
+  quietEnd             Int?
+  timeZone             String   @default("Asia/Kathmandu")
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// "Remind whoever owes me in this group, every few days." No row means off.
+model AutoReminder {
+  id          String   @id @default(uuid()) @db.Uuid
+  groupId     String   @db.Uuid
+  userId      String   @db.Uuid
+  everyDays   Int
+  language    String   @default("en")
+  startedAt   DateTime @default(now())
+  nextCheckAt DateTime
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([nextCheckAt])
 }

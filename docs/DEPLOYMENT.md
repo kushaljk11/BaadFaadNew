@@ -97,6 +97,14 @@ VITE_BASE_URL=<api>
 
 If the Vercel URL is different from what you put in Render's `FRONTEND_URL`, `QR_BASE_URL`, `WEBSITE_URL`, `SUCCESS_URL` and `FAILURE_URL`, update those and redeploy the API.
 
+## Planned and automatic reminders
+
+The queue is the `PaymentReminder` table, so nothing is lost when a server restarts. It is worked through in three ways, and running them together is safe:
+
+- **When someone opens the app.** Always on, needs no setup, so a reminder is there when its receiver looks.
+- **On Render**, a timer every `REMINDER_JOB_MINUTES` (default 5). A regular query keeps a Neon database awake while the server runs; set `0` to turn the timer off.
+- **By cron** (useful on Vercel): set `CRON_SECRET` and call `GET <api>/api/reminders/run` with `Authorization: Bearer <CRON_SECRET>`.
+
 ## Database notes
 
 - New migrations: change `apps/api/prisma/schema.prisma`, run `npx prisma migrate dev --name <change>` locally, commit the new folder in `prisma/migrations`. Render applies it on the next deploy.

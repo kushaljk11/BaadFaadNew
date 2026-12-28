@@ -4,6 +4,8 @@
  * @module components/split/DebtActions
  */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { FaBell } from "react-icons/fa";
 import toast from "react-hot-toast";
 import api from "../../config/config";
 import LoadingButton from "../common/LoadingButton";
@@ -37,7 +39,8 @@ export function ClaimAnswer({ groupId, claimId, onDone }) {
   );
 }
 
-export default function DebtActions({ groupId, debt, pays, gets, onPay, onReceived, onDone }) {
+export default function DebtActions({ groupId, debt, pays, gets, canRemind, onPay, onReceived, onDone }) {
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const { claim } = debt;
   const pending = claim?.status === "PENDING";
@@ -68,7 +71,7 @@ export default function DebtActions({ groupId, debt, pays, gets, onPay, onReceiv
       </div>
     );
   }
-  if (!pays && !debt.canRecord) return pending ? <p className="text-base text-muted">{t("Waiting for {0} to say it arrived.", [receiver])}</p> : null;
+  if (!pays && !debt.canRecord && (pending || !canRemind)) return pending ? <p className="text-base text-muted">{t("Waiting for {0} to say it arrived.", [receiver])}</p> : null;
   return (
     <div className="w-full">
       {pays && claim?.status === "REJECTED" && <p className="mb-3 text-base font-bold text-chilli">{t("{0} says your {1} has not arrived. Please check together.", [receiver, formatNPR(claim.amount)])}</p>}
@@ -76,6 +79,9 @@ export default function DebtActions({ groupId, debt, pays, gets, onPay, onReceiv
         {pays && <LoadingButton fullWidth onClick={onPay}>{t("Pay now")}</LoadingButton>}
         {debt.canRecord && (
           <LoadingButton fullWidth variant={pays ? "outline" : "primary"} onClick={onReceived}>{gets ? t("I got the money") : t("Mark as paid")}</LoadingButton>
+        )}
+        {canRemind && (
+          <LoadingButton fullWidth variant="outline" icon={<FaBell aria-hidden="true" />} aria-label={t("Remind {0}", [debt.fromName])} onClick={() => navigate(`/group/${groupId}/remind/${debt.from}`)}>{t("Remind")}</LoadingButton>
         )}
       </div>
     </div>

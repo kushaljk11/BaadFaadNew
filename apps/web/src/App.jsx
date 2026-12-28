@@ -56,6 +56,9 @@ const SplitBreakdown = lazyPage(() => import('./pages/split/SplitBreakdown'))
 const SplitCalculated = lazyPage(() => import('./pages/split/SplitCalculated'))
 const Settlement = lazyPage(() => import('./pages/group/Settelment'))
 const Nudge = lazyPage(() => import('./pages/group/Nudge'))
+const Remind = lazyPage(() => import('./pages/group/Remind'))
+const Reminders = lazyPage(() => import('./pages/reminders/Reminders'))
+const ReminderSettings = lazyPage(() => import('./pages/reminders/ReminderSettings'))
 const Group = lazyPage(() => import('./pages/group/Group'))
 const AddBill = lazyPage(() => import('./pages/group/AddBill'))
 const Shuffle = lazyPage(() => import('./pages/group/Shuffle'))
@@ -139,6 +142,9 @@ function AppContent() {
               <Route path="/group/:groupId/lucky" element={<ProtectedRoute><LuckyPayer /></ProtectedRoute>} />
               <Route path="/pay-me" element={<ProtectedRoute><PaymentProfile /></ProtectedRoute>} />
               <Route path="/group/:groupId/nudge" element={<ProtectedRoute><Nudge /></ProtectedRoute>} />
+              <Route path="/group/:groupId/remind/:personId" element={<ProtectedRoute><Remind /></ProtectedRoute>} />
+              <Route path="/reminders" element={<ProtectedRoute><Reminders /></ProtectedRoute>} />
+              <Route path="/reminders/settings" element={<ProtectedRoute><ReminderSettings /></ProtectedRoute>} />
               <Route path="/group/details" element={<ProtectedRoute><Group /></ProtectedRoute>} />
               <Route path="*" element={<NotFound />} />
             </Routes>

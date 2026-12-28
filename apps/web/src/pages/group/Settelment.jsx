@@ -4,7 +4,7 @@
  * @module pages/group/Settlement
  */
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FaBell, FaChevronDown, FaChevronRight, FaCrown, FaPlus, FaPrint, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
 import toast from "react-hot-toast";
 import QRCode from "qrcode";
@@ -68,6 +68,7 @@ export default function Settlement() {
   const [paying, setPaying] = useState(null);
   const [receiving, setReceiving] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [params, setParams] = useSearchParams();
   const [invite, setInvite] = useState(null);
   const [inviting, setInviting] = useState(false);
 
@@ -87,6 +88,11 @@ export default function Settlement() {
   }
 
   const { group, people, bills, recurring, payments, totals } = balance;
+  // "Settle now" on a reminder opens the payment to its sender, or the only one there is.
+  const payTo = params.get("pay");
+  const payable = payTo ? transfers.filter((debt) => debt.from === me && debt.claim?.status !== "PENDING") : [];
+  const payNow = paying || payable.find((debt) => debt.to === payTo) || (payable.length === 1 ? payable[0] : null);
+  const stopPaying = () => { setPaying(null); if (payTo) setParams({}, { replace: true }); };
   const settled = totals.spent > 0 && totals.left === 0;
   const broken = bills.find((bill) => bill.settlementError);
   const everythingToPay = totals.paid + totals.left;
@@ -161,7 +167,7 @@ export default function Settlement() {
             transfers={transfers}
             myRowId={me}
             actions={(debt, { pays, gets }) => (
-              <DebtActions groupId={groupId} debt={debt} pays={pays} gets={gets} onPay={() => setPaying(debt)} onReceived={() => setReceiving(debt)} onDone={refresh} />
+              <DebtActions groupId={groupId} debt={debt} pays={pays} gets={gets} canRemind={!pays && (gets || group.isOwner)} onPay={() => setPaying(debt)} onReceived={() => setReceiving(debt)} onDone={refresh} />
             )}
           />
           {(group.isOwner || transfers.some((debt) => debt.to === me)) && (
@@ -273,7 +279,7 @@ export default function Settlement() {
         <LoadingButton fullWidth variant="ghost" className="text-chilli!" icon={<FaTrash aria-hidden="true" />} onClick={() => setRemoving({ kind: "group" })}>{t("Delete this group")}</LoadingButton>
       )}
 
-      {paying && <PayDialog groupId={groupId} debt={paying} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); refresh(); }} />}
+      {payNow && <PayDialog groupId={groupId} debt={payNow} onClose={stopPaying} onSaved={() => { stopPaying(); refresh(); }} />}
       {receiving && <ReceivedDialog groupId={groupId} debt={receiving} onClose={() => setReceiving(null)} onSaved={() => { setReceiving(null); refresh(); }} />}
       {removing?.kind === "group" && (
         <Confirm

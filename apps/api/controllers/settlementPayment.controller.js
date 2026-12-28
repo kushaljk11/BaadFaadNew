@@ -3,6 +3,7 @@ import {
   listSettlementPayments,
   recordSettlementPayment,
 } from '../repositories/settlementPayment.repository.js';
+import { settleSplitReminders } from '../services/reminder.service.js';
 import { sendResponse } from '../utils/response.js';
 import { canReadSplit } from '../repositories/split.repository.js';
 
@@ -53,6 +54,7 @@ export const createSettlementPayment = async (req, res) => {
       return sendResponse(res, 400, false, result.message, { remaining: result.remaining });
     }
 
+    settleSplitReminders(splitId);
     // Real-time synchronization
     broadcastSplitEvent(splitId, 'settlement:updated', { splitId, payment: result.payment });
     if (result.split?.isFullySettled) {

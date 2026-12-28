@@ -12,6 +12,7 @@ import {
 } from '../repositories/groupMoney.repository.js';
 import { cancelDraw, confirmDraw, createDraw, listLuckyDraws } from '../repositories/draw.repository.js';
 import { deletePaymentProfile, getPaymentProfile, savePaymentProfile } from '../repositories/paymentProfile.repository.js';
+import { settleReminders } from '../services/reminder.service.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
 /** Bad amounts are the caller's mistake; everything else goes to the error handler. */
@@ -22,6 +23,7 @@ const handle = (work) => async (req, res, next) => {
 };
 const tellGroup = (groupId, splitIds = []) => {
   try { getIO().to(String(groupId)).emit('settlement:updated', { groupId }); } catch { /* live updates are optional */ }
+  settleReminders(groupId);
   splitIds.forEach((splitId) => broadcastSplitEvent(splitId, 'settlement:updated', { splitId }));
 };
 

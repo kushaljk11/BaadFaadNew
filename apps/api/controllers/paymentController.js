@@ -11,6 +11,7 @@ import {
   reserveGatewayTransaction,
   setProviderReference,
 } from '../repositories/payment.repository.js';
+import { settleSplitReminders } from '../services/reminder.service.js';
 import { requestOptions, verifyProviderPayment } from '../services/paymentProvider.service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -115,6 +116,7 @@ export const paymentStatus = async (req, res) => {
       providerTransactionId: verification.providerTransactionId, providerResponse: verification.response,
     });
     if (result.status === 'amount-mismatch') return res.status(400).json({ message: 'Provider amount does not match the requested amount' });
+    if (result.status === 'completed') settleSplitReminders(result.transaction.splitId);
     let mail = { delivered: false, skipped: true };
     if (result.status === 'completed') try { mail = await sendReceipt(result.transaction); } catch (error) { mail = { delivered: false, skipped: false, error: 'Receipt email failed' }; }
     return res.json(completedPayload(result.transaction, 'Transaction status updated successfully', mail));

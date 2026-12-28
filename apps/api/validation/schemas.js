@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isTimeZone } from '../utils/reminderText.js';
+import { PERSONALITIES } from '../utils/reminderTemplates.js';
 
 export const uuid = z.uuid();
 export const positiveMoney = z.coerce.number().finite().positive().max(100_000_000);
@@ -78,3 +80,22 @@ export const summaryBody = z.object({ splitId: uuid });
 export const nudgeStatusBody = z.object({ status: z.enum(['pending', 'sent', 'failed', 'acknowledged']) });
 export const mailBody = z.object({ subject: z.string().max(200).optional(), text: z.string().trim().min(1).max(10000) });
 export const billBody = z.object({ image: z.string().max(8_000_000).regex(/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i, 'Invalid image data') });
+
+const language = z.enum(['en', 'ne']).default('en');
+// No amount here on purpose: what is owed always comes from the group's balance.
+export const reminderBody = z.object({
+  groupId: uuid, personId: uuid, expenseId: uuid.nullish(), language, quick: z.boolean().default(false),
+  templateId: z.string().max(60).optional(), message: z.string().max(2000).optional(), scheduledAt: z.iso.datetime({ offset: true }).nullish(),
+}).refine((body) => body.quick || body.templateId || body.message !== undefined, 'Choose or write a message');
+export const reminderListQuery = paginationQuery.extend({ box: z.enum(['received', 'sent']).default('received'), groupId: uuid.optional() });
+const minuteOfDay = z.number().int().min(0).max(1439).nullable();
+export const reminderPreferenceBody = z.object({
+  personality: z.enum(PERSONALITIES).optional(), defaultTemplateId: z.string().max(60).nullable().optional(),
+  notificationsEnabled: z.boolean().optional(), acceptAutomatic: z.boolean().optional(),
+  minGapHours: z.union([z.literal(6), z.literal(24), z.literal(72), z.literal(168)]).optional(),
+  quietStart: minuteOfDay.optional(), quietEnd: minuteOfDay.optional(), timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone').optional(),
+}).refine((body) => (body.quietStart == null) === (body.quietEnd == null), 'Quiet hours need a start and an end');
+export const reminderAutoBody = z.object({ everyDays: z.union([z.literal(1), z.literal(3), z.literal(7)]).nullable(), language });
+export const reminderReadBody = z.object({ ids: z.array(uuid).min(1).max(100) });
+export const reminderReactionBody = z.object({ reaction: z.enum(['😂', '👍', '🙏', '❤️']).nullable() });
+export const reminderSnoozeBody = z.object({ minutes: z.number().int().min(15).max(7 * 24 * 60) });

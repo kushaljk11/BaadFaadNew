@@ -40,6 +40,9 @@ import receiptRoutes from './routes/receipt.routes.js';
 import sessionRoutes from './routes/session.route.js';
 import billRoutes from './routes/bill.routes.js';
 import paymentRoutes from "./routes/payment.routes.js";
+import reminderRoutes from './routes/reminder.routes.js';
+import { runJob } from './controllers/reminder.controller.js';
+import { startReminderJob } from './services/reminder.service.js';
 import { protectStrict } from './middleware/auth.middleware.js';
 import { requestContext } from './middleware/requestContext.middleware.js';
 import { errorHandler } from './utils/errors.js';
@@ -118,6 +121,7 @@ const keyGenerator = (req) => {
 const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, keyGenerator, limit: (req) => (verifiedUserId(req) ? 1500 : 300), standardHeaders: 'draft-8', legacyHeaders: false });
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
 const nudgeLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, keyGenerator, skip: (req) => req.method === 'GET', standardHeaders: 'draft-8', legacyHeaders: false });
+const reminderLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 40, keyGenerator, skip: (req) => req.method !== 'POST' || req.path !== '/', standardHeaders: 'draft-8', legacyHeaders: false });
 const expensiveLimiter = rateLimit({ keyGenerator, windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
 const mailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false });
 app.use('/api', apiLimiter);
@@ -143,6 +147,8 @@ app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/participants', protectStrict, participantRoutes);
 app.use('/api/mail', mailLimiter, mailRoutes);
 app.use('/api/nudge', protectStrict, nudgeLimiter, nudgeRoutes);
+app.get('/api/reminders/run', runJob);
+app.use('/api/reminders', protectStrict, reminderLimiter, reminderRoutes);
 app.use('/api/groups', protectStrict, groupRoutes);
 app.use('/api/splits', protectStrict, splitRoutes);
 app.use('/api/payment-profile', protectStrict, paymentProfileRoutes);
@@ -159,7 +165,9 @@ app.use(errorHandler);
 
 export default app;
 
+let stopReminderJob = () => {};
 if (!IS_VERCEL) {
+stopReminderJob = startReminderJob();
 httpServer.listen(PORT, '0.0.0.0', () => {
   const frontend = (process.env.FRONTEND_URL || 'https://baadfaad.vercel.app').replace(/\/$/, '');
   const googleCallback = process.env.GOOGLE_CALLBACK_URL || 'not-set';
@@ -173,6 +181,7 @@ let shuttingDown = false;
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopReminderJob();
   console.log(JSON.stringify({ level: 'info', message: 'Server shutdown requested', signal }));
   const forceTimer = setTimeout(() => process.exit(1), 10_000);
   forceTimer.unref();

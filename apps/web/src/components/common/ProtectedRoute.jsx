@@ -47,7 +47,7 @@ const ProtectedRoute = ({ children }) => {
   const isOAuthUser = Boolean(userEmail) && !userEmail.endsWith('@local');
   // Guests pay on the page of the group their bill is in; the API checks that
   // they belong to it. The list of groups and joining one need an account.
-  const isOneGroup = /^\/group\/[^/]+\/(settlement|add|nudge)$/.test(pathname);
+  const isOneGroup = /^\/group\/[^/]+\/(settlement|add|nudge|remind\/[^/]+)$/.test(pathname);
   const needsAccount = !isOneGroup && (pathname === '/group' || pathname.startsWith('/group/'));
 
   if (!isAuthenticated && !isPublicSessionLink) {

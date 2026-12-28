@@ -12,6 +12,7 @@ import {
   removeGroupMember,
   updateOwnedGroup,
 } from '../repositories/group.repository.js';
+import { settleReminders } from '../services/reminder.service.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 import { createInvitationToken } from '../utils/invitation.js';
 import { getPrisma } from '../config/prisma.js';
@@ -181,6 +182,7 @@ export const deleteGroup = async (req, res, next) => {
     if (!splitIds) return error(res, 404, 'Group not found');
     // Friends who have it open find out now.
     emit(groupId, 'settlement:updated', { groupId });
+    settleReminders(groupId);
     splitIds.forEach((splitId) => broadcastSplitEvent(splitId, 'split:updated', { splitId }));
     return res.json({ success: true, message: 'Group deleted' });
   } catch (cause) { return next(cause); }

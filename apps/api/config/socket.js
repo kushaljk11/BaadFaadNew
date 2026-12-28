@@ -68,6 +68,9 @@ export const initSocket = (httpServer) => {
   });
 
   io.on("connection", (socket) => {
+    // For news meant for one person, on every screen they have open.
+    if (socket.user?.id) socket.join(`user:${socket.user.id}`);
+
     // Client joins a session room to receive real-time updates
     socket.on("join-session-room", async (sessionId, acknowledge) => {
       try {
