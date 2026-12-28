@@ -7,6 +7,22 @@
 import { GoogleGenAI } from "@google/genai";
 import "../config/env.js";
 
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+// The scan page waits 60 seconds, so answer before that.
+const TIMEOUT_MS = 50_000;
+
+/** Google retires models. If the one in GEMINI_MODEL is gone, use the default. */
+async function generate(api, contents) {
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  try {
+    return await api.models.generateContent({ model, contents });
+  } catch (error) {
+    if (error?.status !== 404 || model === DEFAULT_MODEL) throw error;
+    console.warn(`Gemini model ${model} is not available. Using ${DEFAULT_MODEL}. Please update GEMINI_MODEL.`);
+    return api.models.generateContent({ model: DEFAULT_MODEL, contents });
+  }
+}
+
 /**
  * Extract the first valid JSON object/array from an AI text response.
  * Handles fenced code blocks and raw JSON. hh
@@ -46,6 +62,7 @@ export async function parseBill(base64Image) {
 
     const api = new GoogleGenAI({
       apiKey: process.env.GOOGLE_API_KEY,
+      httpOptions: { timeout: TIMEOUT_MS },
     });
 
 
@@ -53,10 +70,7 @@ export async function parseBill(base64Image) {
     const mimeType = dataUrlMatch?.[1] || "image/png";
     const base64Data = dataUrlMatch?.[2] || base64Image.replace(/^data:image\/\w+;base64,/, "");
 
-    const response = await api.models.generateContent({
-      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
-
-      contents: [
+    const response = await generate(api, [
         {
           parts: [
             {
@@ -93,8 +107,7 @@ Do not list tax, service charge or discount as items.
             },
           ],
         },
-      ],
-    });
+      ]);
 
     const rawText = typeof response.text === "function" ? response.text() : response.text;
     const jsonText = extractJson(rawText);
