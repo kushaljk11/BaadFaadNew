@@ -20,7 +20,7 @@ import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
 import { t } from "../../utills/i18n";
 import { firstName, reminderText } from "../../utills/payment";
-import { language, whenText } from "../../utills/reminders";
+import { language, sentText, whenText } from "../../utills/reminders";
 import { isEmail } from "../../utills/email";
 
 const AUTO = [[null, "Off"], [1, "After 1 day"], [3, "After 3 days"], [7, "After 7 days"]];
@@ -167,7 +167,7 @@ export default function Nudge() {
     setSending(person.id);
     try {
       const { data } = await api.post("/reminders", { groupId, personId: person.id, quick: true, language: language() });
-      toast.success(data.data.status === "SENT" ? t("Reminder sent to {0}", [person.name]) : t("It is quiet time for {0}. They get it at {1}.", [firstName(person.name), whenText(data.data.scheduledAt)]));
+      toast.success(data.data.status === "SENT" ? sentText(person.name, data.data.emailed) : t("It is quiet time for {0}. They get it at {1}.", [firstName(person.name), whenText(data.data.scheduledAt)]));
     } catch (err) { toast.error(t(err.response?.data?.message || "Could not send the reminder.")); }
     await loadReminders();
     setSending(null);

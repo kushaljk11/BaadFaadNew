@@ -13,7 +13,7 @@ import { groupDebts } from '../utils/groupBalance.js';
 import { cleanMessage, fillMessage, quietUntil } from '../utils/reminderText.js';
 import { defaultTemplate, templateById } from '../utils/reminderTemplates.js';
 import { mayRemind, memberGroup, money, peopleOf, TX } from './groupMoney.repository.js';
-import { loadGroupSplits } from './split.repository.js';
+import { loadGroupSplits, realEmail } from './split.repository.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -26,7 +26,7 @@ const MAX_ATTEMPTS = 5;
 const AUTO_CHECK_EVERY = HOUR;
 
 const DEFAULTS = {
-  personality: 'COOL_FRIEND', defaultTemplateId: null, notificationsEnabled: true, acceptAutomatic: true,
+  personality: 'COOL_FRIEND', defaultTemplateId: null, notificationsEnabled: true, acceptAutomatic: true, emailEnabled: true,
   minGapHours: 24, quietStart: null, quietEnd: null, timeZone: 'Asia/Kathmandu',
 };
 const preferenceOf = (row) => Object.fromEntries(Object.keys(DEFAULTS).map((key) => [key, row?.[key] ?? DEFAULTS[key]]));
@@ -94,7 +94,7 @@ export function reminderDto(row, viewerId) {
     senderId: row.senderId, senderName: row.senderName, receiverName: row.receiverName,
     amount: money(row.amountPaisa), message: row.message, reminderType: row.reminderType, personality: row.personality, origin: row.origin,
     status: row.status, closedReason: row.closedReason, scheduledAt: row.scheduledAt, sentAt: row.sentAt, readAt: row.readAt,
-    reaction: row.reaction, createdAt: row.createdAt,
+    reaction: row.reaction, createdAt: row.createdAt, emailed: Boolean(row.emailedAt),
     // Snoozing is the receiver's own business.
     ...(received ? { unseen: row.unseen, snoozedUntil: row.snoozedUntil } : {}),
   };
@@ -207,6 +207,14 @@ export async function deliverReminder(id, now = new Date()) {
     });
   }, TX);
 }
+
+/** Where the email copy of a reminder goes, or '' for guests and people who do not want one. */
+export async function reminderAddress(receiverId) {
+  const user = receiverId && await getPrisma().user.findUnique({ where: { id: receiverId }, select: { email: true, reminderPreference: true } });
+  return user && preferenceOf(user.reminderPreference).emailEnabled ? realEmail(user.email) : '';
+}
+
+export const markEmailed = (id, now = new Date()) => getPrisma().paymentReminder.update({ where: { id }, data: { emailedAt: now }, select: { id: true } });
 
 /** After an unexpected error: try again a little later, and give up in the end. */
 export async function postponeReminder(id, now = new Date()) {

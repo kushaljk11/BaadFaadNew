@@ -18,7 +18,7 @@ import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
 import { t } from "../../utills/i18n";
 import { firstName } from "../../utills/payment";
-import { fillMessage, language, localInput, MAX_MESSAGE, PLACEHOLDERS, TYPES, whenText } from "../../utills/reminders";
+import { fillMessage, language, localInput, MAX_MESSAGE, PLACEHOLDERS, sentText, TYPES, whenText } from "../../utills/reminders";
 
 const HOUR = 3_600_000;
 
@@ -72,7 +72,7 @@ function Composer({ groupId, group, person, options, onChanged }) {
         ...(isLater ? { scheduledAt: new Date(when).toISOString() } : {}),
       });
       const row = data.data;
-      toast.success(row.status === "SENT" ? t("Reminder sent to {0}", [person.name]) : isLater ? t("Planned for {0}", [whenText(row.scheduledAt)]) : t("It is quiet time for {0}. They get it at {1}.", [firstName(person.name), whenText(row.scheduledAt)]));
+      toast.success(row.status === "SENT" ? sentText(person.name, row.emailed) : isLater ? t("Planned for {0}", [whenText(row.scheduledAt)]) : t("It is quiet time for {0}. They get it at {1}.", [firstName(person.name), whenText(row.scheduledAt)]));
       navigate(back, { replace: true });
     } catch (err) {
       setError(t(err.response?.data?.message || "Could not send the reminder."));

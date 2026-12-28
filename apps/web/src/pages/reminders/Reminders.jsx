@@ -13,6 +13,7 @@ import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import { EmptyState, ErrorBanner, SkeletonCard } from "../../components/common/primitives";
 import { Dialog, Face, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
+import { PushOffer } from "../../components/reminder/PushSwitch";
 import { Pill, ReminderBubble } from "../../components/reminder/ReminderParts";
 import { refreshBell } from "../../hooks/useReminderBell";
 import { formatNPR } from "../../utills/formatNPR";
@@ -77,6 +78,7 @@ function Sent({ row, onCancelled }) {
         <span className={`rounded-full px-3 py-1 font-bold ${row.status === "SENT" ? "bg-mint-soft text-leaf-dark" : planned ? "bg-marigold-soft text-[#6b4700]" : "bg-chilli-soft text-chilli"}`}>
           {row.status === "SENT" ? (row.readAt ? t("Read {0}", [whenText(row.readAt)]) : t("Delivered")) : planned ? t("Goes out {0}", [whenText(row.scheduledAt)]) : t(CLOSED[row.closedReason] || "Cancelled")}
         </span>
+        {row.emailed && <span className="rounded-full bg-page px-3 py-1 font-bold text-muted">{t("Emailed too")}</span>}
         {row.reaction && <span className="text-xl" role="img" aria-label={t("They reacted {0}", [row.reaction])}>{row.reaction}</span>}
       </p>
       <p className="mt-2 text-sm text-muted">{row.sentAt ? t("From {0}, sent {1}", [row.senderName, whenText(row.sentAt)]) : t("From {0}, written {1}", [row.senderName, whenText(row.createdAt)])}</p>
@@ -135,6 +137,7 @@ export default function Reminders() {
         <Pill selected={box === "received"} onClick={() => show("received")}>{t("For me")}</Pill>
         <Pill selected={box === "sent"} onClick={() => show("sent")}>{t("Sent by me")}</Pill>
       </div>
+      {box === "received" && <PushOffer />}
       {error && <ErrorBanner message={t("We could not load your reminders. Check your internet and try again.")} onRetry={load} />}
       {!ready ? !error && <><SkeletonCard lines={3} /><SkeletonCard lines={3} /></> : result.rows.length === 0 ? (
         <div className="card"><EmptyState heading={box === "sent" ? t("You have not sent any") : t("No reminders. Nice!")} description={box === "sent" ? t("Open a group and tap “Remind” next to a friend who owes you.") : t("When a friend reminds you to pay, it shows up here.")} /></div>

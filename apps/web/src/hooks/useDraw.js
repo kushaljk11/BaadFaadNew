@@ -4,15 +4,13 @@
  * @module hooks/useDraw
  */
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import toast from "react-hot-toast";
 import api from "../config/config";
 import { t } from "../utills/i18n";
 
 const reason = (err) => t(err.response?.data?.message || "Could not reach BaadFaad. Check your internet and try again.");
 
-export default function useDraw(groupId) {
-  const navigate = useNavigate();
+/** `path` is the group that gets a new bill, or the bill that is drawn for: "/groups/1" or "/splits/1". */
+export default function useDraw(path, onSaved) {
   const [draw, setDraw] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -21,7 +19,7 @@ export default function useDraw(groupId) {
     setBusy("draw");
     setError("");
     try {
-      const { data } = await api.post(`/groups/${groupId}/draws`, body);
+      const { data } = await api.post(`${path}/draws`, body);
       setDraw(data.data);
     } catch (err) { setError(reason(err)); }
     setBusy("");
@@ -32,20 +30,20 @@ export default function useDraw(groupId) {
     setBusy("save");
     setError("");
     try {
-      await api.post(`/groups/${groupId}/draws/${draw.id}/confirm`);
-      toast.success(t("Bill added"));
-      navigate(`/group/${groupId}/settlement`, { replace: true });
+      const { data } = await api.post(`${path}/draws/${draw.id}/confirm`);
+      setDraw(null);
+      onSaved(data.split);
     } catch (err) {
       setError(reason(err));
       // Used up, or someone left: this result can never be saved, so go back to the form.
       if ([404, 409].includes(err.response?.status)) setDraw(null);
-      setBusy("");
     }
+    setBusy("");
   };
 
+  /** Nothing was saved. An unused draw stays unused, and the next one replaces it. */
   const drop = () => {
-    // Nothing was saved. If this does not arrive, the draw simply stays unused.
-    api.post(`/groups/${groupId}/draws/${draw.id}/cancel`).catch(() => {});
+    if (path.startsWith("/groups/")) api.post(`${path}/draws/${draw.id}/cancel`).catch(() => {});
     setDraw(null);
     setError("");
   };

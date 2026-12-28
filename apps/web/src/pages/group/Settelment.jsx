@@ -211,7 +211,7 @@ export default function Settlement() {
             ))}
           </ul>
         )}
-        <LoadingButton fullWidth className="mt-3" variant="outline" icon={<FaCrown aria-hidden="true" />} onClick={() => navigate(`/group/${groupId}/lucky`)}>{t("Lucky Payer")}</LoadingButton>
+        <LoadingButton fullWidth className="mt-3" variant="outline" icon={<FaCrown aria-hidden="true" />} onClick={() => navigate(`/group/${groupId}/add?how=lucky`)}>{t("Lucky Payer")}</LoadingButton>
       </section>
 
       {recurring.length > 0 && (

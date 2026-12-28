@@ -18,9 +18,12 @@ import {
 import { deleteOwnedSplit } from '../repositories/split.repository.js';
 import groupRoutes from '../routes/group.routes.js';
 import reminderRoutes from '../routes/reminder.routes.js';
-import { runDueReminders, settleReminders } from '../services/reminder.service.js';
+import { isPushEndpoint, pushKeys, pushToUser, removePushDevice, savePushDevice } from '../services/push.service.js';
+import { announceReminder, emailReminder, runDueReminders, settleReminders } from '../services/reminder.service.js';
 import { errorHandler } from '../utils/errors.js';
 
+// These tests must never send real email, whatever is in a local .env.
+process.env.EMAIL_PASS = '';
 const opts = { skip: process.env.RUN_DB_TESTS === '1' ? false : 'set RUN_DB_TESTS=1 to run PostgreSQL integration tests' };
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -259,6 +262,53 @@ test('an unexpected error is retried a few times, then given up', opts, async ()
   assert.equal((await findDueReminders({ now: later(DAY) })).scheduled.includes(id), false);
 });
 
+test('a reminder is emailed to its receiver, unless they are a guest or said no', opts, async () => {
+  const { bikash, chandra, groupId, momo, send } = await trip();
+  const mails = [];
+  const mail = async (message) => { mails.push(message); };
+  const first = await send({ expenseId: momo.id });
+  assert.equal(await emailReminder(first, mail), true);
+  assert.equal(mails[0].to, `reminder-${bikash}@example.test`);
+  assert.equal(mails[0].subject, 'Asha Rai sent you a reminder about Pokhara');
+  for (const part of ['Hi Bikash KC', 'Your wallet misses NPR 300! 😂', 'NPR 300 (Momo, Pokhara)', `/group/${groupId}/settlement?pay=${first.senderId}`, '/reminders/settings']) assert.ok(mails[0].text.includes(part), part);
+  assert.ok((await row(first.id)).emailedAt);
+  assert.equal((await listReminders({ userId: first.senderId, box: 'sent' })).items[0].emailed, true);
+
+  const second = await send({ personId: chandra });
+  await saveReminderPreference(chandra, { emailEnabled: false });
+  assert.equal(await emailReminder(second, mail), false);
+  await saveReminderPreference(chandra, { emailEnabled: true });
+  await getPrisma().user.update({ where: { id: chandra }, data: { email: `guest-${chandra}@local` } });
+  assert.equal(await emailReminder(second, mail), false);
+  assert.equal(mails.length, 1);
+
+  // Mail is not set up here: the reminder itself is sent all the same.
+  assert.deepEqual(await announceReminder(first), { emailed: false });
+  await assert.rejects(emailReminder(first, async () => { throw new Error('mail is down'); }));
+});
+
+test('devices get notifications, belong to who is signed in, and are forgotten when gone', opts, async () => {
+  process.env.JWT_SECRET ||= 'reminder-test-secret';
+  const { bikash, chandra } = await trip();
+  const at = (name) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}-${bikash}`, p256dh: 'p', auth: 'a' });
+  await savePushDevice(bikash, at('phone'));
+  await savePushDevice(bikash, at('phone'));
+  await savePushDevice(bikash, at('laptop'));
+  const sent = [];
+  const service = async (device, payload) => { sent.push([device.endpoint, JSON.parse(payload)]); if (device.endpoint.includes('laptop')) throw Object.assign(new Error('gone'), { statusCode: 410 }); };
+  assert.equal(await pushToUser(bikash, { title: 'Asha', body: 'Hello', url: '/reminders', tag: '1' }, service), 1);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0][1], { title: 'Asha', body: 'Hello', url: '/reminders', tag: '1' });
+  sent.length = 0;
+  await pushToUser(bikash, { title: 'Asha' }, service);
+  assert.deepEqual(sent.map(([endpoint]) => endpoint), [at('phone').endpoint]);
+
+  await savePushDevice(chandra, at('phone'));
+  assert.equal(await pushToUser(bikash, { title: 'Asha' }, service), 0, 'the phone is Chandra\'s now');
+  await removePushDevice(bikash, at('phone').endpoint);
+  assert.equal(await pushToUser(chandra, { title: 'Asha' }, service), 1, 'nobody else can remove it');
+});
+
 test('over HTTP and Socket.IO: a planned reminder arrives live, and payment closes it', opts, async (t) => {
   const { asha, bikash, chandra, outsider, groupId, send } = await trip();
   process.env.JWT_SECRET ||= 'reminder-test-secret';
@@ -307,6 +357,13 @@ test('over HTTP and Socket.IO: a planned reminder arrives live, and payment clos
   assert.equal((await call(bikash, 'GET', '/reminders/unseen')).body.data.count, 1);
   assert.equal((await call(bikash, 'POST', '/reminders/read', { ids: [id] })).status, 200);
   assert.deepEqual((await call(chandra, 'GET', `/reminders?box=received&groupId=${groupId}`)).body.data, []);
+
+  const device = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: pushKeys().publicKey, auth: Buffer.alloc(16).toString('base64url') };
+  assert.equal((await call(bikash, 'GET', '/reminders/push')).body.data.key, device.p256dh);
+  assert.equal((await call(bikash, 'POST', '/reminders/push', { ...device, endpoint: 'https://169.254.169.254/latest' })).status, 400);
+  assert.equal((await call(bikash, 'POST', '/reminders/push', { ...device, auth: 'short' })).status, 400);
+  assert.equal((await call(bikash, 'POST', '/reminders/push', device)).status, 201);
+  assert.equal((await call(bikash, 'POST', '/reminders/push/remove', { endpoint: device.endpoint })).status, 200);
 
   // The queue is worked through when the receiver looks, with no timer at all.
   const planned = await send({ personId: chandra, scheduledAt: later(HOUR) });

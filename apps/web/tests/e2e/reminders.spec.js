@@ -4,7 +4,7 @@ const templates = [
   ['c-1', 'COMEDIAN', 'FUNNY', 'Your wallet misses NPR {amount}! 😂'], ['c-2', 'COMEDIAN', 'FUNNY', 'Even my calculator is tired of {expense}!'],
   ['m-1', 'MOTIVATOR', 'FUNNY', 'Final round, {name}! 🥊'], ['f-1', 'COOL_FRIEND', 'FUNNY', 'Tiny NPR {amount} left 😄'], ['p-1', 'COMEDIAN', 'POLITE', 'Hello {name}, NPR {amount} please.'],
 ].map(([id, personality, type, en]) => ({ id, personality, type, en, ne: `ने ${en}` }));
-const preferences = { personality: 'COMEDIAN', defaultTemplateId: null, notificationsEnabled: true, acceptAutomatic: true, minGapHours: 24, quietStart: null, quietEnd: null, timeZone: 'Asia/Kathmandu' };
+const preferences = { personality: 'COMEDIAN', defaultTemplateId: null, notificationsEnabled: true, acceptAutomatic: true, emailEnabled: true, minGapHours: 24, quietStart: null, quietEnd: null, timeZone: 'Asia/Kathmandu' };
 const asha = (change = {}) => ({ id: 'p-2', name: 'Asha Rai', amount: 1300.5, to: ['Host'], expenses: [{ id: 'split-g', name: 'Dinner', amount: 300 }], blocked: null, nextAt: null, last: null, planned: null, ...change });
 const reminder = (change = {}) => ({
   id: 'r-1', groupId: 'g-1', groupName: 'Our flat', expenseId: 'split-g', expenseName: 'Dinner', senderId: 'p-2', senderName: 'Asha Rai', receiverName: 'Host', amount: 300, left: 300,
@@ -12,7 +12,7 @@ const reminder = (change = {}) => ({
   sentAt: '2026-12-28T06:00:00.000Z', readAt: null, reaction: null, unseen: true, snoozedUntil: null, createdAt: '2026-12-28T06:00:00.000Z', ...change,
 });
 
-async function open(page, path, { person = asha(), received = [], sent = [], answer = [201, { status: 'SENT' }] } = {}) {
+async function open(page, path, { person = asha(), received = [], sent = [], answer = [201, { status: 'SENT', emailed: true }] } = {}) {
   await signIn(page);
   const calls = [];
   const state = { received, sent, preferences: { ...preferences }, person };
@@ -56,7 +56,7 @@ test('a reminder is chosen by mood and personality, previewed with real values, 
   await expect(preview.getByText('Final round, Asha! 🥊')).toBeVisible();
   await readable(page);
   await page.getByRole('button', { name: 'Send reminder' }).click();
-  await expect(page.getByText('Reminder sent to Asha Rai')).toBeVisible();
+  await expect(page.getByText('Reminder sent to Asha Rai, by email too')).toBeVisible();
   await expect(page).toHaveURL(/\/nudge$/);
   expect(calls).toEqual([['POST', '', { groupId: 'g-1', personId: 'p-2', language: 'en', expenseId: 'split-g', templateId: 'm-1' }]]);
 });
@@ -140,10 +140,10 @@ test('history shows how each reminder went, and a planned one can be taken back'
   const mine = { senderId: 'host-1', senderName: 'Host', receiverName: 'Asha Rai' };
   const { calls } = await open(page, '/reminders?box=sent', { sent: [
     reminder({ ...mine, id: 's-1', status: 'SCHEDULED', sentAt: null, scheduledAt: '2027-01-05T09:30:00.000Z', message: 'Planned one' }),
-    reminder({ ...mine, id: 's-2', readAt: '2026-12-28T07:00:00.000Z', reaction: '😂', message: 'Read one' }),
+    reminder({ ...mine, id: 's-2', emailed: true, readAt: '2026-12-28T07:00:00.000Z', reaction: '😂', message: 'Read one' }),
     reminder({ ...mine, id: 's-3', status: 'CANCELLED', closedReason: 'SETTLED', sentAt: null, origin: 'AUTO', message: 'Paid one' }),
   ] });
-  await expect(page.getByRole('listitem').filter({ hasText: 'Read one' })).toContainText(/Funny.*Read 28 December/);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Read one' })).toContainText(/Funny.*Read 28 December.*Emailed too/);
   await expect(page.getByRole('img', { name: 'They reacted 😂' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Paid one' })).toContainText('Not sent: it was paid');
   await readable(page);
@@ -160,9 +160,11 @@ test('settings are saved as they change', async ({ page }) => {
   await page.getByLabel('Until').fill('08:30');
   await page.getByLabel('One friend may remind me at most').selectOption('72');
   await readable(page);
+  await page.getByRole('button', { name: 'Also by email' }).click();
+  await expect(page.getByRole('button', { name: 'Also by email' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Get reminders in the app' }).click();
   await expect(page.getByLabel('From')).toHaveCount(0);
-  await expect.poll(() => calls.map((call) => call[2])).toMatchObject([{ personality: 'MOTIVATOR', defaultTemplateId: null }, { defaultTemplateId: 'm-1' }, { quietStart: 1320, quietEnd: 420 }, { quietStart: 1320, quietEnd: 510 }, { minGapHours: 72 }, { notificationsEnabled: false }]);
+  await expect.poll(() => calls.map((call) => call[2])).toMatchObject([{ personality: 'MOTIVATOR', defaultTemplateId: null }, { defaultTemplateId: 'm-1' }, { quietStart: 1320, quietEnd: 420 }, { quietStart: 1320, quietEnd: 510 }, { minGapHours: 72 }, { emailEnabled: false }, { notificationsEnabled: false }]);
 });
 
 test('reminders in Nepali fit a small screen', async ({ page }) => {
@@ -172,4 +174,41 @@ test('reminders in Nepali fit a small screen', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'उहाँले यस्तो देख्नुहुन्छ' })).toContainText('ने Your wallet');
   await assertNoHorizontalOverflow(page);
   for (const path of ['/reminders', '/reminders/settings', '/group/g-1/nudge']) { await page.goto(path); await page.getByRole('heading', { level: 1 }).waitFor(); await assertNoHorizontalOverflow(page); }
+});
+
+test('notifications are turned on with one tap, and a push shows the reminder', async ({ page, context }) => {
+  // A headless browser has no push service and blocks notifications, so those answers are played.
+  await page.addInitScript(() => {
+    let current = null;
+    let permission = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => permission });
+    Notification.requestPermission = async () => { permission = 'granted'; return permission; };
+    const made = (options) => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test', options: { applicationServerKey: options.applicationServerKey.buffer },
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => { current = null; return true; },
+    });
+    PushManager.prototype.getSubscription = async () => current;
+    PushManager.prototype.subscribe = async (options) => { current = made(options); return current; };
+  });
+  const { calls } = await open(page, '/reminders');
+  await page.route('**/api/reminders/push', (route) => (route.request().method() === 'GET' ? route.fulfill(json({ data: { key: 'BAEC' } })) : route.fallback()));
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.getByText('Notifications are on')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
+  expect(calls).toEqual([['POST', '/push', { endpoint: 'https://fcm.googleapis.com/fcm/send/test', p256dh: 'p', auth: 'a' }]]);
+
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const shown = await worker.evaluate(async () => {
+    const waiting = [];
+    const shown = [];
+    self.registration.showNotification = async (title, options) => { shown.push([title, options.body, options.data.url]); };
+    const event = new PushEvent('push', { data: JSON.stringify({ title: 'Asha', body: 'Your wallet misses NPR 300!', url: '/reminders', tag: 'r-1' }) });
+    event.waitUntil = (work) => waiting.push(work);
+    self.dispatchEvent(event);
+    await Promise.all(waiting);
+    return shown;
+  });
+  expect(shown).toEqual([['Asha', 'Your wallet misses NPR 300!', '/reminders']]);
 });

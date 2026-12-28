@@ -439,7 +439,7 @@ test('friends are added with an email, and a wrong one is caught', async ({ page
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/split/create');
   await page.getByLabel('What is it for?').fill('Dinner');
-  await page.getByText('More choices').click();
+  await page.locator('summary', { hasText: 'Add friends' }).click();
   await page.getByLabel("Friend's name").fill('Asha');
   await page.getByLabel(/^Email/).fill('asha@');
   await page.getByRole('button', { name: 'Add friend' }).click();

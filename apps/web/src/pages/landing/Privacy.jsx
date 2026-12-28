@@ -15,6 +15,7 @@ const sections = [
       "Payments and reminders: how much, how it was paid, any note, and when.",
       "How friends can pay you, if you add it: your wallet or bank number, the name on it, and the text inside your QR code. The picture itself stays on your phone.",
       "A history of each group: who added, changed or deleted a bill.",
+      "If you turn on notifications: the address your browser gives us to reach that device.",
     ],
   },
   {
@@ -29,8 +30,9 @@ const sections = [
   {
     heading: "Other companies we use",
     points: [
-      "Google, to sign you in and to send our emails.",
+      "Google, to sign you in and to send our emails, such as a copy of a payment reminder. You can turn those copies off in your reminder settings.",
       "Google Gemini, to read the photo when you scan a bill. We send the photo there and do not store it ourselves. Leave out photos that show private things.",
+      "The company behind your browser (such as Google, Apple, Microsoft or Mozilla), to deliver notifications if you turn them on. The text is locked so that only your device can read it.",
       "eSewa or Khalti, only if you choose to pay through them inside BaadFaad.",
       "Vercel, to run this website and keep its database.",
     ],
@@ -48,7 +50,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Your privacy"
-      updated="24 December 2026"
+      updated="28 December 2026"
       intro="BaadFaad helps friends share bills. To do that we need to keep a few things about you. This page says what, why, and who sees it."
       sections={sections}
     />

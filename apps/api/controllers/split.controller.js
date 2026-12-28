@@ -12,6 +12,7 @@ import {
   updateSplitContributions,
   updateSplitParticipantStatus,
 } from '../repositories/split.repository.js';
+import { confirmSplitDraw, createSplitDraw } from '../repositories/draw.repository.js';
 import { createDueBills } from '../repositories/groupMoney.repository.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
@@ -99,6 +100,21 @@ export const updateContributions = async (req, res) => {
     if (result.status === 'not-found') return sendResponse(res, 404, false, 'Split not found');
     broadcastSplitEvent(req.params.id, 'contribution:updated', { splitId: req.params.id });
     return sendResponse(res, 200, true, 'Contributions updated successfully', { split: result.split });
+  } catch (error) { return fail(res, error); }
+};
+
+/** Shuffle this bill or spin the wheel for it. Nothing is changed: the caller looks at the result first. */
+export const drawSplit = async (req, res) => {
+  try {
+    return sendResponse(res, 201, true, 'Drawn', { data: await createSplitDraw({ splitId: req.params.id, actorId: req.user.id, ...req.body }) });
+  } catch (error) { return fail(res, error); }
+};
+
+export const applySplitDraw = async (req, res) => {
+  try {
+    const split = await confirmSplitDraw({ splitId: req.params.id, id: req.params.drawId, actorId: req.user.id });
+    broadcastSplitEvent(split.id, 'split:updated', { splitId: split.id });
+    return sendResponse(res, 200, true, 'Shares saved', { split });
   } catch (error) { return fail(res, error); }
 };
 

@@ -38,10 +38,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Shows reminders when the app is closed (Web Push).
+        importScripts: ['push-sw.js'],
         // Pre-cache the app shell
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,gif,webp,woff,woff2,ttf,ico}'],
         // The landing page's 3D scene is only needed there, so app users don't download it.
-        globIgnores: ['**/tableScene-*.js', 'art/story-*'],
+        globIgnores: ['**/tableScene-*.js', 'art/story-*', 'push-sw.js'],
         // Runtime caching strategies
         runtimeCaching: [
           {

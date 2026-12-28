@@ -6,12 +6,21 @@
  * worked through by a timer (always-on servers), by GET /api/reminders/run (a
  * cron service), and whenever the receiver's app asks for new reminders. The last
  * one means a reminder is there on time even where no process is always running.
+ *
+ * Each reminder goes out three ways: to open screens, as a notification on the
+ * receiver's devices, and by email. The last two are awaited, because a
+ * serverless host stops the process once the answer is sent.
  */
 import { getPrisma } from '../config/prisma.js';
 import { getIO } from '../config/socket.js';
+import { sendEmail } from '../config/mail.js';
 import {
-  cancelSettledReminders, deliverReminder, findDueReminders, postponeReminder, reminderDto, runAutoReminder, wakeReminder,
+  cancelSettledReminders, deliverReminder, findDueReminders, markEmailed, postponeReminder, reminderAddress, reminderDto, runAutoReminder, wakeReminder,
 } from '../repositories/reminder.repository.js';
+import createReminderTemplate from '../templates/reminder.templates.js';
+import { webBaseUrl } from '../utils/publicUrl.js';
+import { amountText } from '../utils/reminderText.js';
+import { pushToUser } from './push.service.js';
 
 const tell = (userId, event, payload) => {
   if (!userId) return;
@@ -19,18 +28,50 @@ const tell = (userId, event, payload) => {
   try { getIO().to(`user:${userId}`).emit(event, payload); } catch (error) { console.warn('Reminder event was not sent:', error?.message || error); }
 };
 
-export const announceReminder = (row) => tell(row.receiverId, 'reminder:new', reminderDto(row, row.receiverId));
+/** @returns {Promise<boolean>} whether an email went out */
+export async function emailReminder(row, send = sendEmail) {
+  const to = await reminderAddress(row.receiverId);
+  if (!to) return false;
+  const site = webBaseUrl();
+  await send({
+    to,
+    ...createReminderTemplate({
+      receiverName: row.receiverName, senderName: row.senderName, message: row.message, amount: amountText(row.amountPaisa),
+      groupName: row.group.name, expenseName: row.expenseName, language: row.language,
+      payLink: `${site}/group/${row.groupId}/settlement?pay=${row.senderId}`, settingsLink: `${site}/reminders/settings`,
+    }),
+  });
+  await markEmailed(row.id);
+  return true;
+}
+
+/**
+ * Tell the receiver everywhere we can. The reminder is already in their inbox, so
+ * a mail or push service that is down never makes sending it fail.
+ */
+export async function announceReminder(row, { email = true } = {}) {
+  tell(row.receiverId, 'reminder:new', reminderDto(row, row.receiverId));
+  const [emailed, pushed] = await Promise.allSettled([
+    email ? emailReminder(row) : false,
+    pushToUser(row.receiverId, { title: row.senderName, body: row.message, url: '/reminders', tag: row.id }),
+  ]);
+  for (const [way, result] of [['email', emailed], ['push', pushed]]) {
+    if (result.status === 'rejected') console.error(JSON.stringify({ level: 'error', message: `Reminder ${way} was not sent`, id: row.id, error: result.reason?.message || String(result.reason) }));
+  }
+  return { emailed: emailed.value === true };
+}
 export const tellSender = (senderId, id) => tell(senderId, 'reminder:updated', { id });
 
 /** @returns {Promise<number>} how many reminders were shown to someone */
-export async function runDueReminders({ userId = null, now = new Date() } = {}) {
-  const due = await findDueReminders({ userId, now });
+export async function runDueReminders({ userId = null, now = new Date(), limit } = {}) {
+  const due = await findDueReminders({ userId, now, limit });
   let shown = 0;
-  const each = async (ids, work, onError) => {
+  const announcing = [];
+  const each = async (ids, work, { onError, email } = {}) => {
     for (const id of ids) {
       try {
         const rows = [await work(id, now)].flat().filter(Boolean);
-        rows.forEach(announceReminder);
+        announcing.push(...rows.map((row) => announceReminder(row, { email })));
         shown += rows.length;
       } catch (error) {
         console.error(JSON.stringify({ level: 'error', message: 'Reminder job failed', id, error: error?.message || String(error) }));
@@ -38,10 +79,24 @@ export async function runDueReminders({ userId = null, now = new Date() } = {}) 
       }
     }
   };
-  await each(due.scheduled, deliverReminder, postponeReminder);
+  await each(due.scheduled, deliverReminder, { onError: postponeReminder });
   await each(due.automatic, runAutoReminder);
-  await each(due.snoozed, wakeReminder);
+  // They asked for this one themselves and already have the email.
+  await each(due.snoozed, wakeReminder, { email: false });
+  await Promise.all(announcing);
   return shown;
+}
+
+const HELP_EVERY = 5 * 60_000;
+let helpedAt = 0;
+/**
+ * On a serverless host there is no timer, so whoever has the app open also moves
+ * the queue along for everyone. Now and then, and a few reminders at a time.
+ */
+export async function helpWithQueue() {
+  if (!process.env.VERCEL || Date.now() - helpedAt < HELP_EVERY) return;
+  helpedAt = Date.now();
+  await runDueReminders({ limit: 20 });
 }
 
 /**

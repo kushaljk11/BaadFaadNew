@@ -11,6 +11,8 @@
  *  GET    /:id                               - Get a split by ID
  *  PUT    /:id                               - Update split details
  *  PUT    /:id/participant/:participantIndex  - Mark a participant's payment status
+ *  POST   /:id/draws                         - Shuffle the shares or pick a lucky payer (changes nothing yet)
+ *  POST   /:id/draws/:drawId/confirm         - Use that draw for this bill
  *  POST   /:id/finalize                      - Finalize split calculations (auth required)
  *  DELETE /:id                               - Delete a split (auth required)
  *
@@ -27,10 +29,12 @@ import {
   finalizeSplit,
   ensureSplitHasGroupMembers,
   deleteSplit,
+  drawSplit,
+  applySplitDraw,
 } from '../controllers/split.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { contributionsBody, idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitUpdateBody, splitPersonParams, splitPersonEmailBody } from '../validation/schemas.js';
+import { contributionsBody, idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitDrawBody, splitDrawParams, splitUpdateBody, splitPersonParams, splitPersonEmailBody } from '../validation/schemas.js';
 
 import {
   createSettlementPayment,
@@ -49,6 +53,8 @@ router.post('/:id/settlement-payments', protect, validate({ params: idParams }),
 router.get('/:id/settlement-payments', protect, validate({ params: idParams }), getSettlementPayments);
 router.put('/:id/participant/:participantIndex', validate({ params: participantIndexParams, body: participantPaymentBody }), updateParticipantPayment);
 router.post('/:id/ensure-members', validate({ params: idParams }), ensureSplitHasGroupMembers);
+router.post('/:id/draws', protect, validate({ params: idParams, body: splitDrawBody }), drawSplit);
+router.post('/:id/draws/:drawId/confirm', protect, validate({ params: splitDrawParams }), applySplitDraw);
 router.post('/:id/finalize', protect, validate({ params: idParams }), finalizeSplit);
 router.delete('/:id', protect, validate({ params: idParams }), deleteSplit);
 

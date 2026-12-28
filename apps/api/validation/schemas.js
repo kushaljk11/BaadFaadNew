@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isPushEndpoint } from '../services/push.service.js';
 import { isTimeZone } from '../utils/reminderText.js';
 import { PERSONALITIES } from '../utils/reminderTemplates.js';
 
@@ -58,11 +59,18 @@ export const groupBillBody = z.object({
 });
 // Amounts for a draw must be whole paisa: rounding someone's limit would break it.
 const exactMoney = positiveMoney.refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-4, 'Use at most two decimals');
+const drawLimits = { min: exactMoney.optional(), max: exactMoney.optional() };
+const luckyChoices = { mode: z.enum(['SHARE', 'TREAT']), excluded: z.array(uuid).max(100).default([]), fair: z.boolean().default(false) };
 const drawFields = { name: shortText(100), amount: exactMoney, people: z.array(uuid).min(1).max(100) };
 export const groupDrawBody = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('SHUFFLE'), ...drawFields, payerId: uuid, min: exactMoney.optional(), max: exactMoney.optional() }),
-  z.object({ kind: z.literal('LUCKY'), ...drawFields, mode: z.enum(['SHARE', 'TREAT']), excluded: z.array(uuid).max(100).default([]), fair: z.boolean().default(false) }),
+  z.object({ kind: z.literal('SHUFFLE'), ...drawFields, payerId: uuid, ...drawLimits }),
+  z.object({ kind: z.literal('LUCKY'), ...drawFields, ...luckyChoices }),
 ]);
+export const splitDrawBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('SHUFFLE'), ...drawLimits }),
+  z.object({ kind: z.literal('LUCKY'), ...luckyChoices }),
+]);
+export const splitDrawParams = z.object({ id: uuid, drawId: uuid });
 export const groupPaymentBody = z.object({ from: uuid, to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
 export const groupClaimBody = z.object({ to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
 export const groupClaimParams = z.object({ groupId: uuid, id: uuid, decision: z.enum(['confirm', 'reject', 'cancel']) });
@@ -91,10 +99,14 @@ export const reminderListQuery = paginationQuery.extend({ box: z.enum(['received
 const minuteOfDay = z.number().int().min(0).max(1439).nullable();
 export const reminderPreferenceBody = z.object({
   personality: z.enum(PERSONALITIES).optional(), defaultTemplateId: z.string().max(60).nullable().optional(),
-  notificationsEnabled: z.boolean().optional(), acceptAutomatic: z.boolean().optional(),
+  notificationsEnabled: z.boolean().optional(), acceptAutomatic: z.boolean().optional(), emailEnabled: z.boolean().optional(),
   minGapHours: z.union([z.literal(6), z.literal(24), z.literal(72), z.literal(168)]).optional(),
   quietStart: minuteOfDay.optional(), quietEnd: minuteOfDay.optional(), timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone').optional(),
 }).refine((body) => (body.quietStart == null) === (body.quietEnd == null), 'Quiet hours need a start and an end');
+const pushEndpoint = z.string().max(1000).refine(isPushEndpoint, 'Unknown push service');
+const pushSecret = (bytes) => z.string().max(200).refine((value) => /^[\w-]+$/.test(value) && Buffer.from(value, 'base64url').length === bytes, 'Not a valid key');
+export const pushDeviceBody = z.object({ endpoint: pushEndpoint, p256dh: pushSecret(65), auth: pushSecret(16) });
+export const pushRemoveBody = z.object({ endpoint: z.string().max(1000) });
 export const reminderAutoBody = z.object({ everyDays: z.union([z.literal(1), z.literal(3), z.literal(7)]).nullable(), language });
 export const reminderReadBody = z.object({ ids: z.array(uuid).min(1).max(100) });
 export const reminderReactionBody = z.object({ reaction: z.enum(['😂', '👍', '🙏', '❤️']).nullable() });

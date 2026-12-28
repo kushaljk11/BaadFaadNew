@@ -15,6 +15,7 @@
  */
 import React, { useEffect, useState, useCallback } from "react";
 import { AuthContext } from './authState';
+import { leavePush } from '../utills/push';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -47,7 +48,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
-    window.location.href = "/login";
+    const leave = () => { window.location.href = "/login"; };
+    // Signing out never waits long for the notifications of this device.
+    Promise.race([leavePush(), new Promise((resolve) => { setTimeout(resolve, 1000); })]).then(leave, leave);
   }, []);
 
   const value = { user, login, logout, isLoading, isAuthenticated: !!user };

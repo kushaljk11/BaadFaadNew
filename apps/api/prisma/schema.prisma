@@ -30,6 +30,7 @@ model User {
   remindersReceived           PaymentReminder[]   @relation("RemindersReceived")
   reminderPreference          ReminderPreference?
   autoReminders               AutoReminder[]
+  pushDevices                 PushDevice[]
 }
 
 model Participant {
@@ -110,7 +111,9 @@ model Split {
   recurringBill          RecurringBill?     @relation(fields: [recurringBillId], references: [id], onDelete: SetNull)
   activities             Activity[]
   /// The shuffle or lucky pick this bill was made from.
-  draw                   RandomDraw?
+  draw                   RandomDraw?          @relation("DrawResult")
+  /// Draws made to decide this bill, used or not.
+  drawsForThis           RandomDraw[]         @relation("DrawTarget")
   reminders              PaymentReminder[]
 
   @@index([createdBy])
@@ -478,7 +481,10 @@ enum DrawStatus {
 /// becomes a bill only when confirmed, and is kept either way.
 model RandomDraw {
   id          String     @id @default(uuid()) @db.Uuid
-  groupId     String     @db.Uuid
+  /// Empty for a bill that is in no group.
+  groupId     String?    @db.Uuid
+  /// The bill it was made to decide; empty when saving it makes a new bill.
+  forSplitId  String?    @db.Uuid
   kind        DrawKind
   status      DrawStatus @default(DRAWN)
   name        String
@@ -498,10 +504,12 @@ model RandomDraw {
   splitId     String?    @unique @db.Uuid
   createdAt   DateTime   @default(now())
   decidedAt   DateTime?
-  group       Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  split       Split?     @relation(fields: [splitId], references: [id], onDelete: SetNull)
+  group       Group?     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  split       Split?     @relation("DrawResult", fields: [splitId], references: [id], onDelete: SetNull)
+  forSplit    Split?     @relation("DrawTarget", fields: [forSplitId], references: [id], onDelete: Cascade)
 
   @@index([groupId, kind, createdAt])
+  @@index([forSplitId])
 }
 
 /// Who did what, for everyone in the group to see. Rows are never edited.
@@ -569,6 +577,8 @@ model PaymentReminder {
   unseen       Boolean        @default(false)
   snoozedUntil DateTime?
   reaction     String?
+  /// When it also went out by email; empty when it did not.
+  emailedAt    DateTime?
   attempts     Int            @default(0)
   createdAt    DateTime       @default(now())
   group        Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -590,6 +600,8 @@ model ReminderPreference {
   defaultTemplateId    String?
   notificationsEnabled Boolean  @default(true)
   acceptAutomatic      Boolean  @default(true)
+  /// Send a copy of each reminder to the account's email address.
+  emailEnabled         Boolean  @default(true)
   /// The least time between two reminders from the same person in a group.
   minGapHours          Int      @default(24)
   /// Minutes after midnight in `timeZone`; both empty when there are no quiet hours.
@@ -614,4 +626,17 @@ model AutoReminder {
 
   @@unique([groupId, userId])
   @@index([nextCheckAt])
+}
+
+/// A browser that shows notifications even when the app is closed (Web Push).
+model PushDevice {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

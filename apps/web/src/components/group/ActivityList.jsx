@@ -19,7 +19,9 @@ function sentence({ type, actorName, data }) {
   switch (type) {
     case "bill_added": return t("{0} added {1}, {2}", [who, bill, sum]);
     case "bill_shuffled": return t("{0} shuffled {1}, {2}", [who, bill, sum]);
-    case "bill_lucky": return data.mode === "TREAT" ? t("{0} added {1}, {2}. The wheel picked {3} to treat everyone.", [who, bill, sum, strong(data.payer)]) : t("{0} added {1}, {2}. The wheel picked {3} to pay.", [who, bill, sum, strong(data.payer)]);
+    case "bill_lucky":
+      if (data.wasThere) return data.mode === "TREAT" ? t("{0} spun the wheel for {1}, {2}. It picked {3} to treat everyone.", [who, bill, sum, strong(data.payer)]) : t("{0} spun the wheel for {1}, {2}. It picked {3} to pay.", [who, bill, sum, strong(data.payer)]);
+      return data.mode === "TREAT" ? t("{0} added {1}, {2}. The wheel picked {3} to treat everyone.", [who, bill, sum, strong(data.payer)]) : t("{0} added {1}, {2}. The wheel picked {3} to pay.", [who, bill, sum, strong(data.payer)]);
     case "bill_repeated": return t("{0} was added by itself, {1}", [bill, sum]);
     case "bill_changed": return t("{0} changed {1} from {2} to {3}", [who, bill, formatNPR(data.from), sum]);
     case "shares_changed": return t("{0} changed who pays what in {1}", [who, bill]);

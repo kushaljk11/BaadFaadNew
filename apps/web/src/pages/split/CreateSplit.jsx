@@ -1,7 +1,7 @@
 /**
  * @fileoverview Step 1 of splitting a bill: give it a name.
- *               Friends and the way to share are optional here; both can be
- *               set later, so they stay folded away.
+ *               The way to share has a default, and friends can be added later,
+ *               so a name is all that is needed.
  * @module pages/split/CreateSplit
  */
 
@@ -9,10 +9,6 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import {
-  FaBalanceScale,
-  FaPercentage,
-  FaListUl,
-  FaCoins,
   FaExclamationCircle,
   FaChevronDown,
   FaReceipt,
@@ -23,34 +19,9 @@ import toast from "react-hot-toast";
 import { ActionBar, Choice, FlowSteps, PageTitle } from "../../components/common/kit";
 import LoadingButton from "../../components/common/LoadingButton";
 import ParticipantEntry from "../../components/common/ParticipantEntry";
+import MethodPicker from "../../components/split/MethodPicker";
 import { t } from "../../utills/i18n";
-
-const SPLIT_METHODS = [
-  {
-    id: "equal",
-    title: "Everyone pays the same",
-    desc: "The easiest way",
-    icon: FaBalanceScale,
-  },
-  {
-    id: "item_based",
-    title: "Pay for what you ate",
-    desc: "Choose who had each item",
-    icon: FaListUl,
-  },
-  {
-    id: "percentage",
-    title: "By percent",
-    desc: "For example 60% and 40%",
-    icon: FaPercentage,
-  },
-  {
-    id: "custom",
-    title: "Type the amounts",
-    desc: "You decide each share",
-    icon: FaCoins,
-  },
-];
+import { rememberMethod } from "../../utills/shareMethods";
 
 const QUICK_NAMES = {
   session: ["Momo", "Dinner", "Coffee", "Taxi"],
@@ -112,9 +83,7 @@ export default function CreateSplit() {
 
       const splitRes = await api.post("/splits", splitPayload);
       const split = splitRes.data.split;
-      if (splitType !== "equal") {
-        try { localStorage.setItem(`splitMethod:${split._id}`, splitType); } catch { /* storage unavailable */ }
-      }
+      if (splitType !== "equal") rememberMethod(split._id, splitType);
 
       // 2. Create Live Session
       const sessionRes = await api.post("/session", {
@@ -224,6 +193,8 @@ export default function CreateSplit() {
         </div>
       </section>
 
+      <MethodPicker value={splitType} onChange={setSplitType} />
+
       <section className="card">
         <h2 className="text-xl">{t("Will you use it again?")}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -235,25 +206,14 @@ export default function CreateSplit() {
       <details className="card group">
         <summary className="flex min-h-12 items-center justify-between gap-3 text-lg font-bold">
           <span>
-            {t("More choices")}
-            <span className="block text-sm font-medium text-muted">{t("Add friends now, or choose how to share. You can also do this later.")}</span>
+            {t("Add friends")}
+            <span className="block text-sm font-medium text-muted">{t("You can also do this later. Friends can join by themselves.")}</span>
           </span>
           <FaChevronDown className="shrink-0 text-leaf transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
 
-        <div className="mt-5 space-y-6 border-t border-line pt-5">
-          <div>
-            <h2 className="mb-2 text-xl">{t("Add friends")}</h2>
-            <ParticipantEntry participants={participants} onChange={setParticipants} />
-          </div>
-          <div>
-            <h2 className="mb-2 text-xl">{t("How do you want to share it?")}</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {SPLIT_METHODS.map((m) => (
-                <Choice key={m.id} icon={m.icon} title={m.title} hint={m.desc} selected={splitType === m.id} onClick={() => setSplitType(m.id)} />
-              ))}
-            </div>
-          </div>
+        <div className="mt-5 border-t border-line pt-5">
+          <ParticipantEntry participants={participants} onChange={setParticipants} />
         </div>
       </details>
 

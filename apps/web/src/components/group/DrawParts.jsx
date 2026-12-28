@@ -4,26 +4,12 @@
  */
 import { useEffect, useRef } from "react";
 import { FaCheckCircle, FaExclamationTriangle } from "react-icons/fa";
-import MoneyInput from "../common/MoneyInput";
 import PersonToggle from "../common/PersonToggle";
 import { Face, Notice } from "../common/kit";
 import { firstName } from "../../utills/payment";
 import { formatNPR } from "../../utills/formatNPR";
 import { faceColor } from "../../utills/faces";
 import { t } from "../../utills/i18n";
-
-/** What it was for and how much. */
-export function BillBasics({ name, amount, onName, onAmount }) {
-  return (
-    <section className="card space-y-5">
-      <div>
-        <label htmlFor="billName" className="mb-1.5 block text-base font-bold">{t("What was it for?")}</label>
-        <input id="billName" type="text" maxLength={100} value={name} onChange={(e) => onName(e.target.value)} className="field" />
-      </div>
-      <MoneyInput label={t("How much was it?")} value={amount} onChange={onAmount} />
-    </section>
-  );
-}
 
 /** Tap people in or out. `out` is a Set of the ids left out. */
 export function PeopleTaps({ title, hint, people, out, onToggle }) {

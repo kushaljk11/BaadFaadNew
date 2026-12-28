@@ -3,7 +3,7 @@
  *               from the server, which also fills them in when they are sent.
  * @module utills/reminders
  */
-import { formatDate, isNepali } from "./i18n.js";
+import { formatDate, isNepali, t } from "./i18n.js";
 
 export const TYPES = [
   { id: "FUNNY", emoji: "😂", label: "Funny" },
@@ -33,6 +33,9 @@ export function fillMessage(template, { name, amount, group, expense, sender }) 
   };
   return String(template).replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? values[key] : whole));
 }
+
+/** What to say once a reminder went out. */
+export const sentText = (name, emailed) => (emailed ? t("Reminder sent to {0}, by email too", [name]) : t("Reminder sent to {0}", [name]));
 
 export const whenText = (value) =>
   `${formatDate(value, { year: false })}, ${new Date(value).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true })}`;

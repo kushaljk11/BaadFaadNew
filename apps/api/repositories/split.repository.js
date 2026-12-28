@@ -91,8 +91,10 @@ function drawBehind(split) {
   const { draw } = split;
   if (!draw) return null;
   const shares = new Map(draw.people.map((person) => [person.id, BigInt(person.amountPaisa)]));
+  // A shuffle of an existing bill only decides the shares: anyone may have paid at the shop.
+  const anyPayer = draw.kind === 'SHUFFLE' && draw.forSplitId;
   const asDrawn = split.relationalParticipants.length === shares.size && split.relationalParticipants.every((row) =>
-    row.amountPaisa === shares.get(identityId(row)) && row.paidAmountPaisa === (identityId(row) === draw.payerId ? draw.amountPaisa : 0n));
+    row.amountPaisa === shares.get(identityId(row)) && (anyPayer || row.paidAmountPaisa === (identityId(row) === draw.payerId ? draw.amountPaisa : 0n)));
   return asDrawn ? { kind: draw.kind, mode: draw.mode, payerName: draw.payerName, drawnByName: draw.drawnByName } : null;
 }
 
@@ -536,7 +538,30 @@ async function logBillChange(tx, { before, after, sharesBefore, actorId }) {
   else if (after.totalAmount > 0 && sharesBefore !== await shareMap(tx, after.id)) await log('shares_changed');
 }
 
-const FINALIZED = () => new AppError(409, 'This split is finalized and can no longer be changed', 'SPLIT_FINALIZED');
+/** Who a draw about this bill is between: everyone a new calculation of it would include. */
+export async function peopleOnSplit(tx, split) {
+  const rows = await tx.splitParticipant.findMany({ where: { splitId: split.id }, include: { user: true, participant: true }, orderBy: { sortOrder: 'asc' } });
+  return (await splitIdentities(tx, split, rows)).map(({ displayName, user, participant }) => ({
+    id: user?.id || participant.id, name: displayName || user?.name || participant?.name || 'Participant', isUser: Boolean(user),
+  }));
+}
+
+/**
+ * Give an existing bill the shares of a draw, and its payer when the draw chose
+ * one. The caller holds the lock and has checked that people and total still fit.
+ */
+export async function applyDrawnShares(tx, { split, ownerId, people, equal, payerId, activity }) {
+  const totalPaisa = split.totalPaisa ?? toPaisa(split.totalAmount);
+  const update = await reallocateSplit(tx, split, {
+    totalPaisa, splitType: equal ? 'equal' : 'custom',
+    breakdown: people.map((person) => ({ [person.isUser ? 'user' : 'participant']: person.id, amount: moneyNumber(BigInt(person.amountPaisa)) })),
+  });
+  await tx.split.update({ where: { id: split.id }, data: update });
+  if (payerId) await saveContributions(tx, { id: split.id, ownerId, contributions: [{ participantId: payerId, amount: moneyNumber(totalPaisa) }] });
+  await logActivity(tx, { splitId: split.id, groupId: split.groupId, actorId: ownerId, type: activity.type, data: { name: split.name, amount: moneyNumber(totalPaisa), ...activity.data } });
+}
+
+export const FINALIZED = () => new AppError(409, 'This split is finalized and can no longer be changed', 'SPLIT_FINALIZED');
 
 export async function updateOwnedSplit({ id, ownerId, data }) {
   const prisma = getPrisma();
@@ -615,15 +640,14 @@ export async function updateSplitParticipantStatus({ splitId, index, actorId, am
   }).then(async (result) => ({ ...result, split: result.status === 'updated' ? await findSplitForUser(splitId, actorId) : null }));
 }
 
-export async function updateSplitContributions({ id, ownerId, contributions }) {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
+/** Write down who paid at the shop, inside an open transaction. Returns null when the bill is not theirs. */
+async function saveContributions(tx, { id, ownerId, contributions }) {
     await lockSplit(tx, id);
     const split = await tx.split.findFirst({
       where: { id, createdBy: ownerId },
       include: includeSplit,
     });
-    if (!split) return { status: 'not-found' };
+    if (!split) return null;
     if (split.status === 'finalized') throw FINALIZED();
 
     const totalPaisa = split.totalPaisa ?? toPaisa(split.totalAmount);
@@ -677,14 +701,17 @@ export async function updateSplitContributions({ id, ownerId, contributions }) {
       },
     });
 
-    const updated = await tx.split.findUnique({
-      where: { id },
-      include: includeSplit,
-    });
-
     const payers = split.relationalParticipants.filter((p, i) => participantsForSettlement[i].paidAmountPaisa > 0n).map((p) => p.displayName);
+    return { split, totalPaisa, payers };
+}
+
+export async function updateSplitContributions({ id, ownerId, contributions }) {
+  return getPrisma().$transaction(async (tx) => {
+    const saved = await saveContributions(tx, { id, ownerId, contributions });
+    if (!saved) return { status: 'not-found' };
+    const { split, totalPaisa, payers } = saved;
     if (totalPaisa > 0n) await logActivity(tx, { splitId: id, groupId: split.groupId, actorId: ownerId, type: 'payer_changed', data: { name: split.name, payers } });
-    return { status: 'updated', split: toSplitDto(updated) };
+    return { status: 'updated', split: await loadSplitDto(tx, id) };
   });
 }
 

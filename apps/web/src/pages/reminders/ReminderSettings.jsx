@@ -4,13 +4,14 @@
  * @module pages/reminders/ReminderSettings
  */
 import { useCallback, useEffect, useState } from "react";
-import { FaBell, FaMoon, FaSyncAlt } from "react-icons/fa";
+import { FaBell, FaEnvelope, FaMoon, FaSyncAlt } from "react-icons/fa";
 import toast from "react-hot-toast";
 import api from "../../config/config";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import Switch from "../../components/layout/Dashboard/Switch";
 import { ErrorBanner, SkeletonCard } from "../../components/common/primitives";
 import { PageTitle } from "../../components/common/kit";
+import PushSwitch from "../../components/reminder/PushSwitch";
 import { PersonalityPicker } from "../../components/reminder/ReminderParts";
 import { t } from "../../utills/i18n";
 import { fillMessage, language } from "../../utills/reminders";
@@ -69,6 +70,8 @@ export default function ReminderSettings() {
         <Switch icon={FaBell} label={t("Get reminders in the app")} on={my.notificationsEnabled} onClick={() => save({ notificationsEnabled: !my.notificationsEnabled })} className={row} />
         {my.notificationsEnabled && (
           <>
+            <PushSwitch className={row} />
+            <Switch icon={FaEnvelope} label={t("Also by email")} on={my.emailEnabled} onClick={() => save({ emailEnabled: !my.emailEnabled })} className={row} />
             <Switch icon={FaSyncAlt} label={t("Automatic ones too")} on={my.acceptAutomatic} onClick={() => save({ acceptAutomatic: !my.acceptAutomatic })} className={row} />
             <Switch icon={FaMoon} label={t("Quiet hours")} on={quiet} onClick={() => (quiet ? saveQuiet(null, null) : saveQuiet(22 * 60, 7 * 60))} className={row} />
             {quiet && (

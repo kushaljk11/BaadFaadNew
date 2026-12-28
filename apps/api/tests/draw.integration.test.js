@@ -6,11 +6,12 @@ import jwt from 'jsonwebtoken';
 import { getPrisma } from '../config/prisma.js';
 import { protectStrict } from '../middleware/auth.middleware.js';
 import { listGroupActivity } from '../repositories/activity.repository.js';
-import { cancelDraw, confirmDraw, createDraw, listLuckyDraws } from '../repositories/draw.repository.js';
+import { cancelDraw, confirmDraw, confirmSplitDraw, createDraw, createSplitDraw, listLuckyDraws } from '../repositories/draw.repository.js';
 import { addGroupMember, createGroupRecord, removeGroupMember } from '../repositories/group.repository.js';
 import { addGroupBill, getGroupBalance, recordGroupPayment } from '../repositories/groupMoney.repository.js';
-import { deleteOwnedSplit, findSplitForUser, updateOwnedSplit, updateSplitContributions } from '../repositories/split.repository.js';
+import { createSplitRecord, deleteOwnedSplit, finalizeOwnedSplit, findSplitForUser, updateOwnedSplit, updateSplitContributions } from '../repositories/split.repository.js';
 import groupRoutes from '../routes/group.routes.js';
+import splitRoutes from '../routes/split.routes.js';
 import { errorHandler } from '../utils/errors.js';
 
 const opts = { skip: process.env.RUN_DB_TESTS === '1' ? false : 'set RUN_DB_TESTS=1 to run PostgreSQL integration tests' };
@@ -196,6 +197,7 @@ test('over HTTP: signing in is needed, input is checked, and the answers fit', o
   const app = express();
   app.use(express.json());
   app.use('/api/groups', protectStrict, groupRoutes);
+  app.use('/api/splits', protectStrict, splitRoutes);
   app.use(errorHandler);
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => { server.once('listening', resolve); });
@@ -224,8 +226,99 @@ test('over HTTP: signing in is needed, input is checked, and the answers fit', o
     const history = await call('', { method: 'GET', user: bikash });
     assert.deepEqual(history.body.data.map((row) => [row.status, row.payerId]), [['CONFIRMED', drawn.body.data.payerId]]);
     assert.equal(history.body.pagination.total, 1);
+
+    const bill = await dinner(500);
+    const onBill = async (path, body, user = asha) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api/splits/${bill.id}/draws${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ id: user }, 'draw-test-secret')}` }, body: JSON.stringify(body) });
+      return { status: res.status, body: await res.json() };
+    };
+    assert.equal((await onBill('', { kind: 'LUCKY' })).status, 400);
+    assert.equal((await onBill('', { kind: 'SHUFFLE' }, bikash)).status, 404);
+    const shuffled = await onBill('', { kind: 'SHUFFLE', amount: 1 });
+    assert.deepEqual([shuffled.status, shuffled.body.data.amount], [201, 500]);
+    const used = await onBill(`/${shuffled.body.data.id}/confirm`, {});
+    assert.deepEqual([used.status, used.body.split.draw.kind], [200, 'SHUFFLE']);
   } finally {
     server.close();
     if (secret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = secret;
   }
+});
+
+/** A bill outside any group, shared by Asha, Bikash and a friend without an account. */
+const dinner = async (totalAmount = 1000.55, change = {}) => (await createSplitRecord({ createdBy: asha, name: 'Dinner', totalAmount, participants: [{ _id: bikash }, { name: 'Dai (draw test)' }], ...change })).split;
+const personOf = (row) => row.user?.id || row.participant.id;
+const sharesOf = (split) => split.breakdown.map((row) => [personOf(row), row.shareAmount]);
+
+test('a bill that is in no group can be shuffled, and keeps who paid', opts, async () => {
+  const bill = await dinner();
+  await updateSplitContributions({ id: bill.id, ownerId: asha, contributions: [{ participantId: asha, amount: 400.55 }, { participantId: bikash, amount: 600 }] });
+  const first = await createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'SHUFFLE', min: 100 });
+  const second = await createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'SHUFFLE', min: 100 });
+  assert.deepEqual(sharesOf(await findSplitForUser(bill.id, asha)), sharesOf(bill), 'nothing changes before it is saved');
+  await assert.rejects(confirmSplitDraw({ splitId: bill.id, id: first.id, actorId: asha }), fails(409, 'DRAW_CLOSED'));
+  const saved = await confirmSplitDraw({ splitId: bill.id, id: second.id, actorId: asha });
+  assert.deepEqual(sharesOf(saved), second.people.map((row) => [row.id, row.amount]));
+  assert.equal(paisa(second.people), 100055);
+  assert.deepEqual(saved.breakdown.map((row) => row.paidAmount), [400.55, 600, 0]);
+  assert.equal(saved.settlementError, null);
+  assert.equal(saved.draw.kind, 'SHUFFLE');
+  assert.deepEqual(sharesOf(await confirmSplitDraw({ splitId: bill.id, id: second.id, actorId: asha })), sharesOf(saved), 'asking twice changes nothing');
+
+  // Drawn again: the newest one counts, and an edit by hand removes the label.
+  const third = await createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'SHUFFLE' });
+  assert.equal((await confirmSplitDraw({ splitId: bill.id, id: third.id, actorId: asha })).draw.kind, 'SHUFFLE');
+  assert.equal((await updateOwnedSplit({ id: bill.id, ownerId: asha, data: { splitType: 'equal' } })).draw, null);
+});
+
+test('the wheel picks who paid an existing bill, to share or as a treat', opts, async () => {
+  const bill = await dinner(900);
+  const dai = personOf(bill.breakdown[2]);
+  const spin = (change) => createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'LUCKY', mode: 'SHARE', ...change });
+  await assert.rejects(spin({ excluded: bill.breakdown.map(personOf) }), fails(400, 'NOBODY_TO_PICK'));
+  const share = await spin({ excluded: [asha, dai], fair: true });
+  assert.deepEqual([share.payerId, share.fair], [bikash, false], 'no turns without a group');
+  const saved = await confirmSplitDraw({ splitId: bill.id, id: share.id, actorId: asha });
+  assert.equal(saved.splitType, 'equal');
+  assert.deepEqual(saved.breakdown.map((row) => [row.shareAmount, row.paidAmount]), [[300, 0], [300, 900], [300, 0]]);
+  assert.equal(saved.draw.payerName, 'Bikash');
+  const treat = await confirmSplitDraw({ splitId: bill.id, id: (await spin({ mode: 'TREAT', excluded: [asha, bikash] })).id, actorId: asha });
+  assert.deepEqual(treat.breakdown.map((row) => [row.shareAmount, row.paidAmount]), [[0, 0], [0, 0], [900, 900]]);
+  assert.deepEqual([treat.settlement, treat.draw.mode, treat.draw.payerName], [[], 'TREAT', 'Dai (draw test)']);
+});
+
+test('a draw for a bill is refused when it no longer fits, or is not yours', opts, async () => {
+  const bill = await dinner(900);
+  const make = (change = {}) => createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'SHUFFLE', ...change });
+  const use = (draw, change = {}) => confirmSplitDraw({ splitId: bill.id, id: draw.id, actorId: asha, ...change });
+  await assert.rejects(make({ actorId: bikash }), fails(404, 'SPLIT_NOT_FOUND'));
+  await assert.rejects(createSplitDraw({ splitId: (await dinner(0)).id, actorId: asha, kind: 'SHUFFLE' }), fails(409, 'EMPTY_BILL'));
+  const draw = await make();
+  await assert.rejects(use(draw, { splitId: (await dinner(900)).id }), fails(404, 'DRAW_NOT_FOUND'));
+  await updateOwnedSplit({ id: bill.id, ownerId: asha, data: { totalAmount: 800 } });
+  await assert.rejects(use(draw), fails(409, 'BILL_CHANGED'));
+  await finalizeOwnedSplit(bill.id, asha);
+  await assert.rejects(make(), fails(409, 'SPLIT_FINALIZED'));
+
+  const groupId = await trip();
+  const shared = await addGroupBill({ groupId, actorId: asha, name: 'Taxi', amount: 300, people: trio.map((id) => ({ id })), payerId: asha });
+  const forBill = await createSplitDraw({ splitId: shared.id, actorId: asha, kind: 'SHUFFLE' });
+  await assert.rejects(save(groupId, forBill), fails(404, 'DRAW_NOT_FOUND'), 'it can not become a second bill');
+  await recordGroupPayment({ groupId, actorId: asha, from: bikash, to: asha, amount: 50, method: 'CASH' });
+  await assert.rejects(confirmSplitDraw({ splitId: shared.id, id: forBill.id, actorId: asha }), fails(409, 'ALREADY_PAID'));
+});
+
+test('turns count over new and existing bills of a group', opts, async () => {
+  const groupId = await trip();
+  await save(groupId, await lucky(groupId, { fair: true, excluded: [bikash, chandra] }));
+  const bill = await addGroupBill({ groupId, actorId: asha, name: 'Tea', amount: 90, people: trio.map((id) => ({ id })), payerId: asha });
+  const spin = async (excluded = []) => createSplitDraw({ splitId: bill.id, actorId: asha, kind: 'LUCKY', mode: 'SHARE', fair: true, excluded });
+  const first = await spin([asha, chandra]);
+  assert.deepEqual([first.fair, first.payerId], [true, bikash]);
+  await confirmSplitDraw({ splitId: bill.id, id: first.id, actorId: asha });
+  const again = await spin();
+  assert.deepEqual(again.people.map((row) => row.canBePicked), [false, true, true], 'drawing this bill again does not use up its own turn');
+  await confirmSplitDraw({ splitId: bill.id, id: again.id, actorId: asha });
+  const { items } = await listLuckyDraws({ groupId, userId: bikash });
+  assert.equal(items.filter((row) => row.status === 'CONFIRMED').length, 2);
+  assert.equal(items.find((row) => row.id === first.id).status, 'CANCELLED');
 });

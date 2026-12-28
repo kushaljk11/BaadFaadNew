@@ -8,7 +8,8 @@ import {
   cancelReminder, countUnseen, createReminder, getReminderOverview, getReminderPreference, listReminders, markRead,
   reactToReminder, reminderDto, saveReminderPreference, setAutoReminder, snoozeReminder,
 } from '../repositories/reminder.repository.js';
-import { announceReminder, runDueReminders, tellSender } from '../services/reminder.service.js';
+import { announceReminder, helpWithQueue, runDueReminders, tellSender } from '../services/reminder.service.js';
+import { pushKeys, removePushDevice, savePushDevice } from '../services/push.service.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 import { REMINDER_TEMPLATES } from '../utils/reminderTemplates.js';
 
@@ -25,7 +26,24 @@ export const savePreferences = async (req, res) => {
 
 export const unseen = async (req, res) => {
   await catchUp(req.user.id);
-  res.json({ success: true, data: await countUnseen(req.user.id) });
+  const data = await countUnseen(req.user.id);
+  await helpWithQueue().catch((error) => console.error('The reminder queue could not be worked through:', error?.message || error));
+  res.json({ success: true, data });
+};
+
+/** What a browser needs to sign up for notifications. The key is public. */
+export const pushKey = (_req, res) => {
+  res.json({ success: true, data: { key: pushKeys().publicKey } });
+};
+
+export const addPushDevice = async (req, res) => {
+  await savePushDevice(req.user.id, req.body);
+  res.status(201).json({ success: true });
+};
+
+export const dropPushDevice = async (req, res) => {
+  await removePushDevice(req.user.id, req.body.endpoint);
+  res.json({ success: true });
 };
 
 export const list = async (req, res) => {
@@ -46,8 +64,8 @@ export const setAuto = async (req, res) => {
 
 export const send = async (req, res) => {
   const row = await createReminder({ senderId: req.user.id, ...req.body });
-  if (row.status === 'SENT') announceReminder(row);
-  res.status(201).json({ success: true, data: reminderDto(row, req.user.id) });
+  const { emailed } = row.status === 'SENT' ? await announceReminder(row) : { emailed: false };
+  res.status(201).json({ success: true, data: { ...reminderDto(row, req.user.id), emailed } });
 };
 
 export const read = async (req, res) => {

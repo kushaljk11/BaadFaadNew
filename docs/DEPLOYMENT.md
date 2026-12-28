@@ -5,7 +5,7 @@ Neon (database) → API → Vercel (web). Do them in this order.
 The API runs on Render or on Vercel:
 
 - **Render** (section 2) keeps one server running, so Socket.IO live updates work and migrations run on every deploy.
-- **Vercel** (project root `apps/api`, same environment variables) has no Socket.IO; the web app refreshes itself every few seconds instead. Its build does **not** run migrations: run `npx prisma migrate deploy` in `apps/api` with the production `DIRECT_URL` before deploying a schema change. Rate limits are counted per serverless instance.
+- **Vercel** (project root `apps/api`, same environment variables) has no Socket.IO; the web app refreshes itself every few seconds instead. A production deploy whose build runs `npm run build` also runs the migrations (`scripts/migrate-on-deploy.js`); if they fail, the old version stays live. Rate limits are counted per serverless instance.
 
 ## 1. Neon
 
@@ -103,7 +103,16 @@ The queue is the `PaymentReminder` table, so nothing is lost when a server resta
 
 - **When someone opens the app.** Always on, needs no setup, so a reminder is there when its receiver looks.
 - **On Render**, a timer every `REMINDER_JOB_MINUTES` (default 5). A regular query keeps a Neon database awake while the server runs; set `0` to turn the timer off.
-- **By cron** (useful on Vercel): set `CRON_SECRET` and call `GET <api>/api/reminders/run` with `Authorization: Bearer <CRON_SECRET>`.
+- **By cron:** set `CRON_SECRET`. On Vercel, `apps/api/vercel.json` then calls `/api/reminders/run` once a day (9:00 in Nepal; the free plan allows no more). To check more often, let any cron service call `GET <api>/api/reminders/run` with `Authorization: Bearer <CRON_SECRET>`.
+- **On Vercel, also by anyone who has the app open:** every few minutes their screen moves the queue along for everybody.
+
+Each reminder reaches its receiver in three ways:
+
+| Way | Needs |
+|---|---|
+| The bell in the app | Nothing. Live with Socket.IO, otherwise within half a minute |
+| A notification on their phone or computer, also when the app is closed | They turn it on under Reminders. The server needs only `JWT_SECRET`, which the push key is made from |
+| An email copy | `EMAIL_USER` and `EMAIL_PASS` on the API. People can turn it off in their reminder settings; guests get none |
 
 ## Database notes
 

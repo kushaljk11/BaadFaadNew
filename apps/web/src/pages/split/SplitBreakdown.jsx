@@ -1,6 +1,6 @@
 /**
  * @fileoverview Step 4 of splitting a bill: who paid at the shop, how to share
- *               it, and what each person's share is. The person who made the
+ *               it (chance may decide), and what each person's share is. The person who made the
  *               split can change it until it is finished.
  * @module pages/split/SplitBreakdown
  */
@@ -8,10 +8,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  FaBalanceScale,
-  FaPercentage,
-  FaEdit,
-  FaListUl,
+  FaCrown,
+  FaDice,
   FaReceipt,
   FaRegPaperPlane,
 } from "react-icons/fa";
@@ -28,9 +26,15 @@ import {
 } from "../../components/common/primitives";
 import LoadingButton from "../../components/common/LoadingButton";
 import PersonToggle from "../../components/common/PersonToggle";
-import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
+import { ActionBar, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
 import { DrawNote } from "../../components/group/DrawParts";
+import DrawOptions from "../../components/group/DrawOptions";
+import DrawResult from "../../components/group/DrawResult";
+import LuckyHistory from "../../components/group/LuckyHistory";
 import ContributionManager from "../../components/split/ContributionManager";
+import MethodPicker from "../../components/split/MethodPicker";
+import useDraw from "../../hooks/useDraw";
+import useDrawOptions from "../../hooks/useDrawOptions";
 import { queryParam, buildPath } from "../../utills/helper";
 import {
   calculateEqualSplit,
@@ -39,13 +43,10 @@ import {
   calculateItemSplit,
 } from "../../utills/calculationEngine";
 import { t } from "../../utills/i18n";
+import { forgetMethod, isDraw, methodOfDraw, recallMethod } from "../../utills/shareMethods";
 
-const METHODS = [
-  { id: "equal", icon: FaBalanceScale, title: "Everyone pays the same", hint: "The easiest way" },
-  { id: "item_based", icon: FaListUl, title: "Pay for what you ate", hint: "Tap who had each item" },
-  { id: "custom", icon: FaEdit, title: "Type the amounts", hint: "You decide each share" },
-  { id: "percentage", icon: FaPercentage, title: "By percent", hint: "For example 60% and 40%" },
-];
+/** How the bill is shared, once nobody is changing it. */
+const savedMethod = (split) => (split.draw ? methodOfDraw(split.draw) : split.splitType === "item_based" ? "equal" : split.splitType);
 
 export default function SplitBreakdown() {
   const navigate = useNavigate();
@@ -94,14 +95,13 @@ export default function SplitBreakdown() {
         setLoadFailed(false);
         if (latestSplit.splitType && !methodDirtyRef.current) {
           // Method picked at creation time (applied once the bill total exists).
-          let preferred = null;
-          try { preferred = localStorage.getItem(`splitMethod:${splitId}`); } catch { /* ignore */ }
+          const preferred = recallMethod(splitId);
           if (preferred && latestSplit.splitType === "equal" && Number(latestSplit.totalAmount) > 0) {
             setActiveMethod(preferred);
             setMethodDirty(true);
-            try { localStorage.removeItem(`splitMethod:${splitId}`); } catch { /* ignore */ }
+            forgetMethod(splitId);
           } else {
-            setActiveMethod(latestSplit.splitType === "item_based" ? "equal" : latestSplit.splitType);
+            setActiveMethod(savedMethod(latestSplit));
           }
         }
         return latestSplit;
@@ -435,8 +435,25 @@ export default function SplitBreakdown() {
   const chooseMethod = (method) => {
     setActiveMethod(method);
     setMethodDirty(true);
+    drawing.setError("");
   };
   const isEmpty = Boolean(split) && totalAmount <= 0;
+
+  const drawing = useDraw(`/splits/${splitId}`, (saved) => {
+    setSplit(saved);
+    setActiveMethod(savedMethod(saved));
+    setMethodDirty(false);
+    toast.success(t("Shares saved"));
+  });
+  const drawOptions = useDrawOptions();
+  const byChance = isDraw(activeMethod);
+  const personId = (row) => String(row.user?._id || row.participant?._id || row._id || "");
+  const drawPeople = breakdown.map((row, i) => ({ id: personId(row), name: nameOf(row, i) }));
+  const drawIds = drawPeople.map((person) => person.id);
+  const makeDraw = () => {
+    const wrong = drawOptions.problem(activeMethod, drawIds, totalAmount);
+    if (wrong) drawing.setError(wrong); else drawing.make(drawOptions.body(activeMethod, drawIds));
+  };
 
   if (!split) {
     return (
@@ -471,6 +488,8 @@ export default function SplitBreakdown() {
     );
   }
 
+  if (drawing.draw) return <DrawResult drawing={drawing} onAgain={makeDraw} listed={Boolean(split.groupId)} saveLabel={t("Save these shares")} note={t("Whoever paid at the shop gets the others' shares back.")} />;
+
   return (
     <DashboardShell hideBottomNav backTo="/dashboard">
       <FlowSteps step={4} />
@@ -486,25 +505,19 @@ export default function SplitBreakdown() {
 
       <DrawNote draw={split.draw} />
 
-      <ContributionManager
-        split={split}
-        participants={mergedParticipants}
-        totalAmount={totalAmount}
-        isHost={canEdit}
-        onUpdated={() => fetchSplit()}
-      />
-
       {canEdit && (
-        <section className="card">
-          <h2 className="text-xl">{t("How do you want to share it?")}</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {METHODS.map((m) => (
-              <Choice key={m.id} icon={m.icon} title={m.title} hint={m.hint} selected={activeMethod === m.id} disabled={savingMethod} onClick={() => chooseMethod(m.id)} />
-            ))}
-          </div>
-
-          {activeMethod === "item_based" && billItems.some((item) => !item.isCharge) && (
-            <div className="mt-5 border-t border-line pt-5">
+        <MethodPicker value={activeMethod} disabled={savingMethod || Boolean(drawing.busy)} onChange={chooseMethod}>
+          {byChance ? (
+            <>
+              <DrawOptions method={activeMethod} options={drawOptions} people={drawPeople} turns={Boolean(split.groupId)} onChange={() => { drawing.setError(""); setMethodDirty(true); }} />
+              {!methodDirty && (
+                <LoadingButton fullWidth className="mt-4" variant="outline" icon={activeMethod === "lucky" ? <FaCrown aria-hidden="true" /> : <FaDice aria-hidden="true" />} loading={drawing.busy === "draw"} loadingText={activeMethod === "lucky" ? t("Picking...") : t("Shuffling...")} onClick={makeDraw}>
+                  {activeMethod === "lucky" ? t("Spin again") : t("Shuffle again")}
+                </LoadingButton>
+              )}
+            </>
+          ) : activeMethod === "item_based" && billItems.some((item) => !item.isCharge) && (
+            <>
               <p className="text-base font-bold">{t("Tap who had each item")}</p>
               <p className="text-sm text-muted">{t("Tax and service are shared fairly by what each person ordered.")}</p>
               <ul className="mt-3 space-y-5">
@@ -525,12 +538,25 @@ export default function SplitBreakdown() {
                   );
                 })}
               </ul>
-            </div>
+            </>
           )}
-        </section>
+        </MethodPicker>
+      )}
+      {drawing.error && <Notice tone="bad" role="alert">{drawing.error}</Notice>}
+
+      {/* The wheel decides who pays, so there is nobody to choose. */}
+      {!(canEdit && methodDirty && activeMethod === "lucky") && (
+        <ContributionManager
+          split={split}
+          participants={mergedParticipants}
+          totalAmount={totalAmount}
+          isHost={canEdit}
+          onUpdated={() => fetchSplit()}
+        />
       )}
 
-      <section aria-labelledby="shares" className="card">
+      {/* Not decided yet: the old shares would look like the result. */}
+      {!(canEdit && methodDirty && byChance) && <section aria-labelledby="shares" className="card">
         <h2 id="shares" className="mb-2 text-xl">{t("Each person's share")}</h2>
         {canEdit && calculationResult && !calculationResult.isValid && (
           <Notice tone="warn" className="mb-3" role="status">{calculationResult.error}</Notice>
@@ -602,7 +628,9 @@ export default function SplitBreakdown() {
             );
           })}
         </ul>
-      </section>
+      </section>}
+
+      {canEdit && activeMethod === "lucky" && split.groupId && <LuckyHistory groupId={split.groupId} onFair={drawOptions.hearFair} />}
 
       {isHost && !methodDirty && (
         <LoadingButton fullWidth variant="outline" loading={notifying} loadingText={t("Sending...")} onClick={handleNotifyAll} icon={<FaRegPaperPlane aria-hidden="true" />}>
@@ -623,7 +651,11 @@ export default function SplitBreakdown() {
       )}
 
       <ActionBar>
-        {canEdit && methodDirty ? (
+        {canEdit && methodDirty && byChance ? (
+          <LoadingButton fullWidth size="lg" icon={activeMethod === "lucky" ? <FaCrown aria-hidden="true" /> : <FaDice aria-hidden="true" />} loading={drawing.busy === "draw"} loadingText={activeMethod === "lucky" ? t("Picking...") : t("Shuffling...")} onClick={makeDraw}>
+            {activeMethod === "lucky" ? t("Spin the wheel") : t("Shuffle the bill")}
+          </LoadingButton>
+        ) : canEdit && methodDirty ? (
           <LoadingButton fullWidth size="lg" loading={savingMethod} loadingText={t("Saving...")} disabled={!calculationResult?.isValid} onClick={handleSaveMethod}>
             {t("Save these shares")}
           </LoadingButton>
