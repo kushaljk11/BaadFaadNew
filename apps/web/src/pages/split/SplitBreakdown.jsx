@@ -29,6 +29,7 @@ import {
 import LoadingButton from "../../components/common/LoadingButton";
 import PersonToggle from "../../components/common/PersonToggle";
 import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
+import { DrawNote } from "../../components/group/DrawParts";
 import ContributionManager from "../../components/split/ContributionManager";
 import { queryParam, buildPath } from "../../utills/helper";
 import {
@@ -482,6 +483,8 @@ export default function SplitBreakdown() {
           {t(split.settlementError)}. {canEdit ? t("Choose who paid and how to share it again.") : t("Ask the person who made this bill to fix it.")}
         </Notice>
       )}
+
+      <DrawNote draw={split.draw} />
 
       <ContributionManager
         split={split}

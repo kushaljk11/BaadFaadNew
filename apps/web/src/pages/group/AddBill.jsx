@@ -4,8 +4,8 @@
  * @module pages/group/AddBill
  */
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { FaCamera, FaCheck } from "react-icons/fa";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { FaCamera, FaCheck, FaCrown, FaDice } from "react-icons/fa";
 import toast from "react-hot-toast";
 import api from "../../config/config";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
@@ -111,6 +111,21 @@ export default function AddBill() {
   return (
     <DashboardShell backTo={back} hideBottomNav>
       <PageTitle title={t("Add a bill")}>{t("For {0}", [balance.group.name])}</PageTitle>
+
+      <nav aria-label={t("Let luck decide")} className="grid gap-3 sm:grid-cols-2">
+        {[
+          ["shuffle", FaDice, t("BaadFaad Shuffle"), t("Chance decides who pays how much")],
+          ["lucky", FaCrown, t("Lucky Payer"), t("A wheel picks who pays")],
+        ].map(([path, Icon, title, hint]) => (
+          <Link key={path} to={`/group/${groupId}/${path}`} className="press flex min-h-16 items-center gap-3 rounded-2xl border-2 border-line bg-white p-3 hover:border-leaf/50">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marigold text-xl text-ink"><Icon aria-hidden="true" /></span>
+            <span className="min-w-0">
+              <span className="block text-base font-bold leading-snug">{title}</span>
+              <span className="block text-sm leading-snug text-muted">{hint}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
 
       <section className="card space-y-5">
         <div>

@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FaBell, FaChevronDown, FaChevronRight, FaPlus, FaPrint, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
+import { FaBell, FaChevronDown, FaChevronRight, FaCrown, FaPlus, FaPrint, FaSyncAlt, FaTrash, FaUserPlus } from "react-icons/fa";
 import toast from "react-hot-toast";
 import QRCode from "qrcode";
 import api from "../../config/config";
@@ -190,7 +190,7 @@ export default function Settlement() {
                       {bill.totalAmount > 0 && bill.paidBy.length ? t("{0}, paid by {1}", [formatDate(bill.createdAt), bill.paidBy.map(firstName).join(", ")]) : formatDate(bill.createdAt)}
                     </span>
                     <span className="block text-sm text-muted">
-                      {bill.totalAmount <= 0 ? t("The amount is not added yet") : bill.myShare === null ? t("You are not in this bill") : t("Your share is {0}", [formatNPR(bill.myShare)])}
+                      {bill.totalAmount <= 0 ? t("The amount is not added yet") : bill.draw?.mode === "TREAT" ? t("A treat from {0}. Nobody owes anything.", [firstName(bill.draw.payerName)]) : bill.myShare === null ? t("You are not in this bill") : t("Your share is {0}", [formatNPR(bill.myShare)])}
                     </span>
                   </span>
                   {bill.totalAmount > 0 && <span className="shrink-0 font-display text-xl font-bold">{formatNPR(bill.totalAmount)}</span>}
@@ -205,6 +205,7 @@ export default function Settlement() {
             ))}
           </ul>
         )}
+        <LoadingButton fullWidth className="mt-3" variant="outline" icon={<FaCrown aria-hidden="true" />} onClick={() => navigate(`/group/${groupId}/lucky`)}>{t("Lucky Payer")}</LoadingButton>
       </section>
 
       {recurring.length > 0 && (

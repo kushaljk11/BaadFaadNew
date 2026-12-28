@@ -58,6 +58,8 @@ const Settlement = lazyPage(() => import('./pages/group/Settelment'))
 const Nudge = lazyPage(() => import('./pages/group/Nudge'))
 const Group = lazyPage(() => import('./pages/group/Group'))
 const AddBill = lazyPage(() => import('./pages/group/AddBill'))
+const Shuffle = lazyPage(() => import('./pages/group/Shuffle'))
+const LuckyPayer = lazyPage(() => import('./pages/group/LuckyPayer'))
 const PaymentProfile = lazyPage(() => import('./pages/Dashboard/PaymentProfile'))
 const Privacy = lazyPage(() => import('./pages/landing/Privacy'))
 const Terms = lazyPage(() => import('./pages/landing/Terms'))
@@ -133,6 +135,8 @@ function AppContent() {
               <Route path="/group" element={<ProtectedRoute><Group /></ProtectedRoute>} />
               <Route path="/group/:groupId/settlement" element={<ProtectedRoute><Settlement /></ProtectedRoute>} />
               <Route path="/group/:groupId/add" element={<ProtectedRoute><AddBill /></ProtectedRoute>} />
+              <Route path="/group/:groupId/shuffle" element={<ProtectedRoute><Shuffle /></ProtectedRoute>} />
+              <Route path="/group/:groupId/lucky" element={<ProtectedRoute><LuckyPayer /></ProtectedRoute>} />
               <Route path="/pay-me" element={<ProtectedRoute><PaymentProfile /></ProtectedRoute>} />
               <Route path="/group/:groupId/nudge" element={<ProtectedRoute><Nudge /></ProtectedRoute>} />
               <Route path="/group/details" element={<ProtectedRoute><Group /></ProtectedRoute>} />

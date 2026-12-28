@@ -105,6 +105,8 @@ model Split {
   group                  Group?             @relation("GroupBills", fields: [groupId], references: [id], onDelete: SetNull)
   recurringBill          RecurringBill?     @relation(fields: [recurringBillId], references: [id], onDelete: SetNull)
   activities             Activity[]
+  /// The shuffle or lucky pick this bill was made from.
+  draw                   RandomDraw?
 
   @@index([createdBy])
   @@index([groupId, createdAt])
@@ -147,6 +149,7 @@ model Group {
   claims            PaymentClaim[]
   recurringBills    RecurringBill[]
   activities        Activity[]
+  draws             RandomDraw[]
 
   @@index([createdBy, createdAt])
   @@index([isActive])
@@ -451,6 +454,47 @@ model RecurringBill {
   bills       Split[]
 
   @@index([groupId, stoppedAt, nextOn])
+}
+
+enum DrawKind {
+  SHUFFLE
+  LUCKY
+}
+
+enum DrawStatus {
+  DRAWN
+  CONFIRMED
+  CANCELLED
+}
+
+/// A random result made on the server: shares of a bill, or who pays it. It
+/// becomes a bill only when confirmed, and is kept either way.
+model RandomDraw {
+  id          String     @id @default(uuid()) @db.Uuid
+  groupId     String     @db.Uuid
+  kind        DrawKind
+  status      DrawStatus @default(DRAWN)
+  name        String
+  amountPaisa BigInt
+  /// [{ id, name, amountPaisa, canBePicked? }]; amounts add up to amountPaisa.
+  people      Json
+  payerId     String     @db.Uuid
+  payerName   String
+  /// Lucky payer only: SHARE (everyone pays back) or TREAT (nobody owes).
+  mode        String?
+  /// Lucky payer only: people took turns.
+  fair        Boolean    @default(false)
+  minPaisa    BigInt?
+  maxPaisa    BigInt?
+  drawnBy     String     @db.Uuid
+  drawnByName String     @default("")
+  splitId     String?    @unique @db.Uuid
+  createdAt   DateTime   @default(now())
+  decidedAt   DateTime?
+  group       Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  split       Split?     @relation(fields: [splitId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, kind, createdAt])
 }
 
 /// Who did what, for everyone in the group to see. Rows are never edited.

@@ -54,6 +54,13 @@ export const groupBillBody = z.object({
   name: shortText(100), amount: nonNegativeMoney, payerId: uuid, repeat: z.enum(['NEVER', 'WEEKLY', 'MONTHLY']).default('NEVER'),
   people: z.array(z.object({ id: uuid.optional(), name: personName.optional(), amount: nonNegativeMoney.optional() }).refine((row) => row.id || row.name, 'A name is required')).min(1).max(100),
 });
+// Amounts for a draw must be whole paisa: rounding someone's limit would break it.
+const exactMoney = positiveMoney.refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-4, 'Use at most two decimals');
+const drawFields = { name: shortText(100), amount: exactMoney, people: z.array(uuid).min(1).max(100) };
+export const groupDrawBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('SHUFFLE'), ...drawFields, payerId: uuid, min: exactMoney.optional(), max: exactMoney.optional() }),
+  z.object({ kind: z.literal('LUCKY'), ...drawFields, mode: z.enum(['SHARE', 'TREAT']), excluded: z.array(uuid).max(100).default([]), fair: z.boolean().default(false) }),
+]);
 export const groupPaymentBody = z.object({ from: uuid, to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
 export const groupClaimBody = z.object({ to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
 export const groupClaimParams = z.object({ groupId: uuid, id: uuid, decision: z.enum(['confirm', 'reject', 'cancel']) });

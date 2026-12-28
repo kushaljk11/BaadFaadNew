@@ -13,13 +13,13 @@ import { logActivity } from './activity.repository.js';
 import { createSplitInside, loadGroupSplits, loadSplitDto, lockSplit, realEmail } from './split.repository.js';
 import { saveRepaymentStatus } from './settlementPayment.repository.js';
 
-const money = (paisa) => Number(fromPaisa(paisa));
-const TX = { maxWait: 15000, timeout: 30000 };
+export const money = (paisa) => Number(fromPaisa(paisa));
+export const TX = { maxWait: 15000, timeout: 30000 };
 const notFound = () => new AppError(404, 'Group not found', 'GROUP_NOT_FOUND');
 
-const lockGroup = (tx, groupId) => tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`group:${groupId}`})) IS NULL AS "lockAcquired"`;
+export const lockGroup = (tx, groupId) => tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`group:${groupId}`})) IS NULL AS "lockAcquired"`;
 
-async function memberGroup(tx, groupId, userId) {
+export async function memberGroup(tx, groupId, userId) {
   const group = await tx.group.findFirst({
     where: { id: groupId, isActive: true, OR: [{ createdBy: userId }, { relationalMembers: { some: { userId, removedAt: null } } }] },
     include: { relationalMembers: { where: { removedAt: null }, include: { user: true }, orderBy: { joinedAt: 'asc' } } },
@@ -29,7 +29,7 @@ async function memberGroup(tx, groupId, userId) {
 }
 
 /** Members plus everyone on a bill, including friends without an account. */
-function peopleOf(group, splits) {
+export function peopleOf(group, splits) {
   const people = new Map(group.relationalMembers.map((m) => [m.userId, { id: m.userId, name: m.user.name, hasAccount: true, isMember: true, email: realEmail(m.user.email), rows: [] }]));
   for (const split of splits) {
     for (const row of split.breakdown) {
@@ -120,7 +120,7 @@ export async function getGroupBalance(groupId, userId) {
     }),
     bills: [...splits].reverse().map((split) => ({
       id: split.id, name: split.name, totalAmount: split.totalAmount, status: split.status, createdAt: split.createdAt, createdBy: split.createdBy,
-      sessionId: split.sessionId, isRecurring: split.isRecurring, settlementError: split.settlementError,
+      sessionId: split.sessionId, isRecurring: split.isRecurring, draw: split.draw, settlementError: split.settlementError,
       paidBy: split.breakdown.filter((row) => row.paidAmount > 0).map((row) => row.name),
       myShare: split.breakdown.find((row) => personIdOf(row) === userId)?.shareAmount ?? null,
       canDelete: split.createdBy === userId && !split.settlementPayments.length,
@@ -223,7 +223,7 @@ export async function listClaimsToAnswer(userId) {
 }
 
 /** Shares and payer of a group bill, in the shape createSplitInside expects. */
-function billInput({ name, amountPaisa, people, payerId, known }) {
+export function billInput({ name, amountPaisa, people, payerId, known }) {
   const equal = people.every((person) => person.amountPaisa === undefined);
   const even = equal ? allocateEvenly(amountPaisa, people.map((_, index) => String(index))) : null;
   const shares = people.map((person, index) => ({ ...person, amountPaisa: equal ? even[index].amountPaisa : BigInt(person.amountPaisa) }));

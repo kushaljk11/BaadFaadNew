@@ -10,17 +10,9 @@
  */
 import { useEffect, useRef } from "react";
 import { FaCheck, FaTimes, FaExclamationTriangle, FaInfoCircle } from "react-icons/fa";
+import { faceColor } from "../../utills/faces";
 import { getInitials } from "../../utills/helper";
 import { t } from "../../utills/i18n";
-
-const FACE_COLORS = [
-  "bg-[#bff3d9] text-[#064a31]",
-  "bg-[#ffe08a] text-[#5c3d00]",
-  "bg-[#ffcdbd] text-[#7a200b]",
-  "bg-[#c9dcff] text-[#173a7a]",
-  "bg-[#e6d2ff] text-[#4a2180]",
-  "bg-[#c4eef2] text-[#0b4a52]",
-];
 
 const FACE_SIZES = {
   sm: "h-9 w-9 text-xs",
@@ -28,15 +20,13 @@ const FACE_SIZES = {
   lg: "h-14 w-14 text-base",
 };
 
-/** The same name always gets the same colour. */
-const colorOf = (name) =>
-  FACE_COLORS[[...String(name)].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % FACE_COLORS.length];
-
 export function Face({ name = "?", size = "md", className = "" }) {
+  const [background, color] = faceColor(name);
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full font-bold ${FACE_SIZES[size]} ${colorOf(name)} ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full font-bold ${FACE_SIZES[size]} ${className}`}
+      style={{ background, color }}
     >
       {getInitials(name)}
     </span>

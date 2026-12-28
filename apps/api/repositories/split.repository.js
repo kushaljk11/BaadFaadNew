@@ -37,6 +37,7 @@ const includeSplit = {
   sessions: { select: { id: true, name: true }, take: 1 },
   groups: { select: { id: true, name: true }, where: { isActive: true }, take: 1 },
   group: { select: { id: true, name: true } },
+  draw: true,
 };
 
 const moneyNumber = (value) => Number(fromPaisa(value));
@@ -80,6 +81,19 @@ export async function reconcileSplitParticipants(tx, splitId, keepIds, totalPais
     await tx.splitParticipant.updateMany({ where: { splitId }, data: { paidAmountPaisa: 0n } });
     await tx.split.update({ where: { id: splitId }, data: { contributions: [], settlement: [] } });
   }
+}
+
+/**
+ * The draw behind a bill, for its label ("Asha's treat"). Null once someone has
+ * edited who pays what: the label would no longer be true.
+ */
+function drawBehind(split) {
+  const { draw } = split;
+  if (!draw) return null;
+  const shares = new Map(draw.people.map((person) => [person.id, BigInt(person.amountPaisa)]));
+  const asDrawn = split.relationalParticipants.length === shares.size && split.relationalParticipants.every((row) =>
+    row.amountPaisa === shares.get(identityId(row)) && row.paidAmountPaisa === (identityId(row) === draw.payerId ? draw.amountPaisa : 0n));
+  return asDrawn ? { kind: draw.kind, mode: draw.mode, payerName: draw.payerName, drawnByName: draw.drawnByName } : null;
 }
 
 export function toSplitDto(split) {
@@ -165,6 +179,7 @@ export function toSplitDto(split) {
     groupId: split.group?.id || split.groups?.[0]?.id || null,
     groupName: split.group?.name || split.groups?.[0]?.name || null,
     isRecurring: Boolean(split.recurringBillId),
+    draw: drawBehind(split),
     splitType: split.splitType, status: split.status, breakdown,
     contributions: split.contributions && Array.isArray(split.contributions) && split.contributions.length
       ? split.contributions
@@ -247,7 +262,7 @@ export async function createSplitRecord(input) {
 }
 
 /** createSplitRecord inside an open transaction; also used for a group's extra and repeating bills. */
-export async function createSplitInside(tx, { createdBy, receiptId, splitType, participants, breakdown, name, totalAmount, contributions, groupId = null, recurringBillId = null, createdAt }) {
+export async function createSplitInside(tx, { createdBy, receiptId, splitType, participants, breakdown, name, totalAmount, contributions, groupId = null, recurringBillId = null, createdAt, activity = {} }) {
     const creator = await tx.user.findUnique({ where: { id: createdBy } });
     if (!creator) {
       const err = new TypeError('User account not found or session has expired. Please log in again.');
@@ -342,7 +357,7 @@ export async function createSplitInside(tx, { createdBy, receiptId, splitType, p
         }
       }
     }
-    if (totalPaisa > 0n) await logActivity(tx, { splitId: split.id, groupId, actorId: createdBy, type: recurringBillId ? 'bill_repeated' : 'bill_added', data: { name: split.name, amount: moneyNumber(totalPaisa) } });
+    if (totalPaisa > 0n) await logActivity(tx, { splitId: split.id, groupId, actorId: createdBy, type: activity.type || (recurringBillId ? 'bill_repeated' : 'bill_added'), data: { name: split.name, amount: moneyNumber(totalPaisa), ...activity.data } });
     return { status: 'created', split: await loadSplitDto(tx, split.id) };
 }
 

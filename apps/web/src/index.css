@@ -185,6 +185,12 @@
 
   .confetti { position: absolute; top: 0; height: 14px; width: 9px; border-radius: 2px; translate: 0 -12vh; animation: confetti 3s cubic-bezier(0.3, 0.3, 0.6, 1) forwards; }
 
+  /* Lucky Payer turns to a person the server picked; Shuffle rolls dice. */
+  .wheel-spin { animation: wheel-spin var(--spin-time) cubic-bezier(0.15, 0.7, 0.12, 1) both; }
+  .tumble { animation: tumble 0.7s ease-in-out infinite; }
+  @keyframes wheel-spin { from { rotate: 0deg; } to { rotate: var(--turn); } }
+  @keyframes tumble { 0% { rotate: 0deg; } 50% { translate: 0 -0.25em; rotate: 180deg; } 100% { rotate: 360deg; } }
+
   .coin-trip { position: absolute; top: 50%; height: 1.25rem; width: 1.25rem; margin-top: -0.625rem; border-radius: 99px; background: var(--color-marigold); border: 3px solid #e39a00; left: 0; animation: send-coin 1.5s ease-in-out 0.5s 2 both; }
 
   /* "Split", cut in half. */

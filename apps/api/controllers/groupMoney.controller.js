@@ -10,6 +10,7 @@ import { findGroupForUser } from '../repositories/group.repository.js';
 import {
   addGroupBill, createPaymentClaim, decidePaymentClaim, getGroupBalance, listClaimsToAnswer, recordGroupPayment, stopRecurringBill,
 } from '../repositories/groupMoney.repository.js';
+import { cancelDraw, confirmDraw, createDraw, listLuckyDraws } from '../repositories/draw.repository.js';
 import { deletePaymentProfile, getPaymentProfile, savePaymentProfile } from '../repositories/paymentProfile.repository.js';
 import { paginationFrom, paginationMeta } from '../utils/pagination.js';
 
@@ -39,6 +40,28 @@ export const createBill = handle(async (req, res) => {
   const split = await addGroupBill({ groupId, actorId: req.user.id, ...req.body });
   tellGroup(groupId);
   res.status(201).json({ success: true, split });
+});
+
+/** Make a random result. No bill yet: the caller looks at it first. */
+export const makeDraw = handle(async (req, res) => {
+  res.status(201).json({ success: true, data: await createDraw({ groupId: req.params.groupId, actorId: req.user.id, ...req.body }) });
+});
+
+export const saveDraw = handle(async (req, res) => {
+  const { groupId, id } = req.params;
+  const { split, created } = await confirmDraw({ groupId, id, actorId: req.user.id });
+  if (created) tellGroup(groupId);
+  res.status(created ? 201 : 200).json({ success: true, split });
+});
+
+export const dropDraw = handle(async (req, res) => {
+  await cancelDraw({ groupId: req.params.groupId, id: req.params.id, actorId: req.user.id });
+  res.json({ success: true });
+});
+
+export const luckyDraws = handle(async (req, res) => {
+  const result = await listLuckyDraws({ groupId: req.params.groupId, userId: req.user.id, ...paginationFrom(req.query) });
+  res.json({ success: true, data: result.items, fair: result.fair, pagination: paginationMeta(result) });
 });
 
 export const stopRecurring = handle(async (req, res) => {
