@@ -551,6 +551,7 @@ export default function SplitBreakdown() {
           participants={mergedParticipants}
           totalAmount={totalAmount}
           isHost={canEdit}
+          me={methodDirty ? null : breakdown.find((row) => String(row.user?._id || "") === String(currentUserId || "-"))}
           onUpdated={() => fetchSplit()}
         />
       )}

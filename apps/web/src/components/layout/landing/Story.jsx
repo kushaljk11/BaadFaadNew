@@ -27,7 +27,7 @@ const pains = [
 const steps = [
   { title: "Snap or enter bill", desc: "Take a photo of the restaurant bill or just type in the total amount manually." },
   { title: "Select items", desc: "Invite friends via link or QR. Everyone taps the items they actually ate." },
-  { title: "Pay clean amount", desc: "Pay your exact share instantly via integrated eSewa or Khalti wallets." },
+  { title: "Pay clean amount", desc: "Pay your exact share in eSewa, Khalti or by QR, then tap “I've paid”." },
 ];
 
 /** Where the table sits: beside the words on wide screens, under them on phones. */

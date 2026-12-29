@@ -7,33 +7,28 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DashboardShell from "../../components/layout/Dashboard/DashboardShell";
 import { FaChevronDown, FaClock, FaTrophy } from "react-icons/fa";
-import esewaLogo from "@root-assets/esewa.png";
-import khaltiLogo from "@root-assets/khalti.png";
 import api from "../../config/config";
 import toast from "react-hot-toast";
 import useSessionSocket, { useSplitEvents } from "../../hooks/useSessionSocket";
 import { useAuth } from "../../context/authState";
 import { formatNPR } from "../../utills/formatNPR";
 import { SkeletonCard, StatusBadge } from "../../components/common/primitives";
-import { ActionBar, Choice, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
+import { ActionBar, Dialog, Face, FlowSteps, Notice, PageTitle } from "../../components/common/kit";
 import { Confetti, CountUp } from "../../components/common/motion";
 import LoadingButton from "../../components/common/LoadingButton";
+import PaySteps from "../../components/split/PaySteps";
 import TransferList from "../../components/split/TransferList";
 import { listNames } from "../../utills/balance";
 import { buildPath, queryParam } from "../../utills/helper";
+import { firstName } from "../../utills/payment";
 import { t } from "../../utills/i18n";
-
-const WALLETS = [
-  { id: "esewa", name: "eSewa", logo: esewaLogo },
-  { id: "khalti", name: "Khalti", logo: khaltiLogo },
-];
 
 export default function SplitCalculated() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const [cleanRoundMode, setCleanRoundMode] = useState(false);
-  const [selectedPayment, setSelectedPayment] = useState("esewa");
+  const [paying, setPaying] = useState(null);
   const [tags, setTags] = useState(["Dinner", "Fuel", "Night Out", "Movies", "Travel"]);
   const [selectedTags, setSelectedTags] = useState([]);
   const tagsLoadedRef = useRef(false);
@@ -146,7 +141,6 @@ export default function SplitCalculated() {
   const myDue = myNet < 0
     ? Number(myEntry?.reimbursementRemaining ?? Math.abs(myNet))
     : 0;
-  const myReceivable = myNet > 0 ? myNet : 0;
 
   // Find the "big spender" / highest contributor
   const bigSpender = breakdown.length
@@ -223,34 +217,14 @@ export default function SplitCalculated() {
     }
   };
 
-  const handleProceedToPay = () => {
-    if (myNet < 0 && myDue <= 0) {
-      toast.success(t("You've paid back everything you owe. Nothing left to pay!"));
-      return;
-    }
-    if (myNet >= 0) {
-      toast.success(myNet === 0 ? t("You are all settled up! Nothing to pay.") : t("You should receive {0}, no payment required.", [formatNPR(myReceivable)]));
-      return;
-    }
-
-    const payable = myDue;
-    if (!payable || payable <= 0) {
-      toast.error(t("No payable balance due found"));
-      return;
-    }
-
-    const params = new URLSearchParams({
-      amount: String(payable),
-      gateway: selectedPayment,
-      splitId: splitId || "",
-      sessionId: sessionId || "",
-      type: type || "",
-      groupId: groupId || "",
-    });
-
-    navigate(`/payment?${params.toString()}`);
+  const savePayment = async (payment) => {
+    await api.post(`/splits/${splitId}/settlement-payments`, { fromParticipantId: paying.fromParticipantId, toParticipantId: paying.toParticipantId, ...payment });
+    toast.success(t("Payment saved"));
+    setPaying(null);
+    await fetchSplit();
   };
 
+  const myDebts = settlements.filter((row) => Boolean(myRowId) && normalizeId(row.fromParticipantId) === myRowId && Number(row.remainingAmount) > 0);
   const owedTo = listNames(settlements.filter((t) => normalizeId(t.fromParticipantId) === myRowId && Number(t.remainingAmount) > 0).map((t) => t.toName));
   const stillToGet = settlements
     .filter((t) => Boolean(myRowId) && normalizeId(t.toParticipantId) === myRowId)
@@ -296,26 +270,16 @@ export default function SplitCalculated() {
             <LoadingButton fullWidth variant="outline" onClick={() => navigate(`/group/${homeGroupId}/settlement`)}>{t("See all bills and payments")}</LoadingButton>
           )}
 
-          {myDue > 0 && !homeGroupId && (
-            <section className="card">
-              <h2 className="text-xl">{t("How do you want to pay?")}</h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {WALLETS.map((w) => (
-                  <Choice key={w.id} title={w.name} selected={selectedPayment === w.id} onClick={() => setSelectedPayment(w.id)}>
-                    <img src={w.logo} alt="" className="h-11 w-11 shrink-0 object-contain" />
-                  </Choice>
-                ))}
-              </div>
-              <p className="mt-3 text-sm text-muted">{t("Paid in cash? Tell {0}, and they can mark it as paid.", [owedTo || t("your friend")])}</p>
-            </section>
-          )}
-
           <section aria-labelledby="who">
             <h2 id="who" className="mb-3 text-2xl">{t("Who pays who")}</h2>
             {settlements.length === 0 ? (
               <div className="card text-center text-base">{t("Everyone paid their own part. Nobody owes anything.")}</div>
             ) : (
-              <TransferList transfers={settlements} myRowId={myRowId} />
+              <TransferList
+                transfers={settlements}
+                myRowId={myRowId}
+                actions={(row, { pays }) => pays && !homeGroupId && myDebts.length > 1 && <LoadingButton fullWidth onClick={() => setPaying(row)}>{t("Pay now")}</LoadingButton>}
+              />
             )}
           </section>
         </>
@@ -413,6 +377,8 @@ export default function SplitCalculated() {
         </div>
       )}
 
+      {paying && <PaySteps title={t("Pay {0}", [firstName(paying.toName)])} amount={Number(paying.remainingAmount)} name={paying.toName} onPaid={savePayment} onClose={() => setPaying(null)} />}
+
       {confirmFinish && (
         <Dialog title={t("Finish this bill?")} onClose={() => setConfirmFinish(false)}>
           <p className="text-base">{t("After this, nobody can change the bill or the shares. You can still mark people as paid.")}</p>
@@ -427,9 +393,7 @@ export default function SplitCalculated() {
         {myDue > 0 && !split.settlementError && homeGroupId ? (
           <LoadingButton fullWidth size="lg" onClick={() => navigate(`/group/${homeGroupId}/settlement`)}>{t("Pay {0}", [owedTo || t("your friends")])}</LoadingButton>
         ) : myDue > 0 && !split.settlementError ? (
-          <LoadingButton fullWidth size="lg" onClick={handleProceedToPay}>
-            {t("Pay {0} with {1}", [formatNPR(myDue), WALLETS.find((w) => w.id === selectedPayment).name])}
-          </LoadingButton>
+          <LoadingButton fullWidth size="lg" onClick={() => setPaying(myDebts[0])}>{t("Pay {0}", [firstName(myDebts[0]?.toName)])}</LoadingButton>
         ) : isHost && split.status !== "finalized" ? (
           <LoadingButton fullWidth size="lg" loading={finishing} loadingText={t("Finishing...")} onClick={() => setConfirmFinish(true)}>{t("Finish this bill")}</LoadingButton>
         ) : (

@@ -7,6 +7,7 @@ import {
   finalizeOwnedSplit,
   findSplitForUser,
   listSplitsForUser,
+  recordShopPayment,
   setSplitPersonEmail,
   updateOwnedSplit,
   updateSplitContributions,
@@ -100,6 +101,16 @@ export const updateContributions = async (req, res) => {
     if (result.status === 'not-found') return sendResponse(res, 404, false, 'Split not found');
     broadcastSplitEvent(req.params.id, 'contribution:updated', { splitId: req.params.id });
     return sendResponse(res, 200, true, 'Contributions updated successfully', { split: result.split });
+  } catch (error) { return fail(res, error); }
+};
+
+/** Someone paid the restaurant in their own wallet and came back to say so. */
+export const markBillPaid = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const split = await recordShopPayment({ id, actorId: req.user.id, method: req.body.method });
+    broadcastSplitEvent(id, 'contribution:updated', { splitId: id });
+    return sendResponse(res, 200, true, 'Payment saved', { split });
   } catch (error) { return fail(res, error); }
 };
 

@@ -1,22 +1,20 @@
 /**
  * @fileoverview The two sides of paying someone back:
- *               the one who owes says "I paid", the one who is owed says "I got it".
+ *               the one who owes pays and says so, the one who is owed says "I got it".
  * @module components/split/SettleDialogs
  */
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../../config/config";
-import { Dialog, Notice } from "../common/kit";
+import { Dialog } from "../common/kit";
 import LoadingButton from "../common/LoadingButton";
 import MoneyInput from "../common/MoneyInput";
-import PayQr, { CopyLine } from "../common/PayQr";
+import PaySteps from "./PaySteps";
 import { t } from "../../utills/i18n";
 import { formatNPR } from "../../utills/formatNPR";
 import { PAY_METHODS, firstName, methodName } from "../../utills/payment";
-import { buildPath } from "../../utills/helper";
 
-/** Amount, how, and a note; shared by both sides. */
+/** Amount, how, and a note. */
 function PaymentForm({ debt, method: startMethod, label, confirm, onSave }) {
   const [amount, setAmount] = useState(String(debt.amount));
   const [method, setMethod] = useState(startMethod);
@@ -65,40 +63,14 @@ function PaymentForm({ debt, method: startMethod, label, confirm, onSave }) {
   );
 }
 
-/** For the person who owes. Nothing counts as paid until the other side agrees. */
+/** For the person who owes. "I've paid" is taken at their word and settles it. */
 export function PayDialog({ groupId, debt, onClose, onSaved }) {
-  const navigate = useNavigate();
-  const name = firstName(debt.toName);
   const save = async (payment) => {
-    await api.post(`/groups/${groupId}/claims`, { to: debt.to, ...payment });
-    toast.success(t("We told {0}. They will say when it arrives.", [name]));
+    await api.post(`/groups/${groupId}/payments`, { from: debt.from, to: debt.to, ...payment });
+    toast.success(t("Payment saved"));
     onSaved();
   };
-  return (
-    <Dialog title={t("Pay {0}", [name])} onClose={onClose}>
-      <div className="space-y-5">
-        <CopyLine label={t("Amount")} value={formatNPR(debt.amount)} copyAs={String(debt.amount)} />
-        {debt.payTo ? (
-          <PayQr profile={debt.payTo} name={debt.toName} />
-        ) : (
-          <Notice>{t("{0} has not added a QR yet. Ask for one, or pay in cash.", [name])}</Notice>
-        )}
-        <div className="border-t border-line pt-5">
-          <h3 className="mb-3 text-xl">{t("Paid? Tell {0}", [name])}</h3>
-          <PaymentForm debt={debt} method={debt.payTo?.method || "CASH"} label={t("Money you paid")} confirm={(sum) => t("I paid {0}", [sum])} onSave={save} />
-        </div>
-        {debt.checkoutSplitId && (
-          <button
-            type="button"
-            className="min-h-12 w-full text-base font-bold text-leaf-dark underline underline-offset-4"
-            onClick={() => navigate(buildPath("/payment", { amount: debt.amount, gateway: "esewa", splitId: debt.checkoutSplitId, groupId }))}
-          >
-            {t("Pay through BaadFaad with eSewa or Khalti")}
-          </button>
-        )}
-      </div>
-    </Dialog>
-  );
+  return <PaySteps title={t("Pay {0}", [firstName(debt.toName)])} amount={debt.amount} name={debt.toName} profile={debt.payTo} onPaid={save} onClose={onClose} />;
 }
 
 /** For the person who got the money, or the group's owner. */

@@ -187,4 +187,19 @@ export default {
   "We show new reminders on this device, even when BaadFaad is closed.": "BaadFaad बन्द हुँदा पनि नयाँ सम्झना यहाँ देखाउँछौं।",
   "Turn on": "खोल्नुहोस्",
   "Go back": "फर्कनुहोस्",
+
+  // Paying in a wallet, then coming back
+  "QR code": "QR कोड", "Pay the restaurant": "रेस्टुरेन्टलाई तिर्नुहोस्", "Not paid yet?": "अझै तिर्नुभएको छैन?",
+  "Pay the whole bill now. Your friends then owe you their share.": "अहिले पूरा बिल तिर्नुहोस्। त्यसपछि साथीहरूले आफ्नो भाग तपाईंलाई तिर्छन्।",
+  "{0} paid the restaurant ({1}).": "{0} ले रेस्टुरेन्टलाई तिर्नुभयो ({1})।", "{0} paid the restaurant for {1}, {2} ({3})": "{0} ले {1} को {2} रेस्टुरेन्टलाई तिर्नुभयो ({3})",
+  "Opens in a new tab": "नयाँ ट्याबमा खुल्छ", "Scan a QR code": "QR कोड स्क्यान गर्नुहोस्", "Use any wallet or bank app": "जुनसुकै वालेट वा बैंक एप चलाउनुहोस्",
+  "Scan the restaurant's QR with any wallet or bank app": "रेस्टुरेन्टको QR जुनसुकै वालेट वा बैंक एपले स्क्यान गर्नुहोस्", "Hand over the money": "हातमै पैसा दिनुहोस्",
+  "Pay in {0}, then come back here.": "{0} मा तिर्नुहोस्, अनि यहीँ फर्कनुहोस्।", "Open {0} again": "{0} फेरि खोल्नुहोस्",
+  "eSewa sends money only from its phone app. On a computer, use the app on your phone.": "eSewa बाट पैसा पठाउन यसको फोन एप नै चाहिन्छ। कम्प्युटरमा हुनुहुन्छ भने फोनको एप चलाउनुहोस्।",
+  "{0} has not added a QR yet. Ask to see theirs, or ask for their number.": "{0} ले अझै QR राख्नुभएको छैन। उहाँको QR वा नम्बर माग्नुहोस्।",
+  "Open your wallet app, scan the QR on the counter and pay {0}.": "वालेट एप खोल्नुहोस्, काउन्टरको QR स्क्यान गर्नुहोस् र {0} तिर्नुहोस्।",
+  "I've paid {0}": "मैले {0} तिरेँ", "I paid only part of it": "मैले केही भाग मात्र तिरेँ",
+  "Tap this only after the money has gone. Everyone's balance changes right away.": "पैसा गइसकेपछि मात्र थिच्नुहोस्। सबैको हिसाब तुरुन्तै बदलिन्छ।",
+  "This bill is already paid at the restaurant": "यो बिल रेस्टुरेन्टमा तिरिसकिएको छ", "Someone has already paid their share back": "कसैले आफ्नो भाग फिर्ता तिरिसक्नुभएको छ",
+  "The wheel picked someone else to pay this bill": "यो बिल तिर्न चक्काले अरूलाई छानेको छ", "Only the two people in this payment can record it": "यो भुक्तानीका दुई जनाले मात्र यसलाई राख्न सक्नुहुन्छ",
 };

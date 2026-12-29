@@ -24,7 +24,7 @@ export const createSettlementPayment = async (req, res) => {
     return sendResponse(res, 400, false, 'Payment amount must be greater than zero');
   }
 
-  const validMethods = ['CASH', 'MANUAL', 'ESEWA', 'KHALTI'];
+  const validMethods = ['CASH', 'MANUAL', 'ESEWA', 'KHALTI', 'BANK', 'QR'];
   const cleanMethod = String(method || 'CASH').toUpperCase();
   if (!validMethods.includes(cleanMethod)) {
     return sendResponse(res, 400, false, `Invalid method. Must be one of: ${validMethods.join(', ')}`);

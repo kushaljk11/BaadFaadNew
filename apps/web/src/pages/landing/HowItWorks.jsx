@@ -20,8 +20,8 @@ const steps = [
     art: "/art/story-3.webp", ground: "bg-[#c9f5de]",
   },
   {
-    title: "Pay clean amount", desc: "Pay your exact share instantly via integrated eSewa or Khalti wallets.",
-    points: ["You see who pays who, and how much", "Cash and bank work too. Your friend says when it arrived"],
+    title: "Pay clean amount", desc: "Pay your exact share in eSewa, Khalti or by QR, then tap “I've paid”.",
+    points: ["You see who pays who, and how much", "The balance changes for everyone right away"],
     art: "/art/story-4.webp", ground: "bg-leaf-dark",
   },
 ];

@@ -11,9 +11,9 @@ const sections = [
     heading: "Money between friends",
     points: [
       "When you pay a friend by QR, by bank or in cash, the money goes straight to them. BaadFaad only notes it down.",
-      "A payment counts once the person who got the money, or the person who runs the group, says it arrived.",
+      "A payment counts when someone in it says it was made. BaadFaad does not check with the wallet, so only say so when it is true.",
       "Check the name and the amount before you pay. We can not bring back money sent to the wrong person.",
-      "If you pay through eSewa or Khalti inside BaadFaad, their own rules also apply.",
+      "You pay in eSewa, Khalti or your bank, outside BaadFaad. Their own rules apply there.",
     ],
   },
   {

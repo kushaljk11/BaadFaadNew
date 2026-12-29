@@ -36,8 +36,8 @@ export async function recordSettlementPayment({
     const to = split.breakdown.find((row) => row.id === String(toParticipantId));
     if (!from || !to) return { status: 'participant-not-found', message: 'Participant not found in this split' };
     if (from.id === to.id) return { status: 'self-payment', message: 'Cannot record payment to self' };
-    if (split.createdBy !== actorId && to.user?.id !== actorId) {
-      return { status: 'forbidden', message: 'Only the split host or the creditor can record this payment' };
+    if (split.createdBy !== actorId && ![from.user?.id, to.user?.id].includes(actorId)) {
+      return { status: 'forbidden', message: 'Only the split host or the two people in this payment can record it' };
     }
     if (split.settlementError) return { status: 'unbalanced', message: `${split.settlementError}. Fix the split before recording payments.` };
 

@@ -51,7 +51,7 @@ export const splitUpdateBody = z.object({ receiptId: uuid.optional(), totalAmoun
 export const participantPaymentBody = z.object({ amountPaid: nonNegativeMoney.optional(), paymentStatus: z.enum(['unpaid', 'partial', 'paid']).optional(), enforceHighestPayer: z.boolean().optional() }).refine((body) => body.amountPaid !== undefined || body.paymentStatus !== undefined, 'Payment amount or status is required');
 
 const personName = shortText(100);
-const payMethod = z.enum(['CASH', 'ESEWA', 'KHALTI', 'BANK', 'MANUAL']).default('CASH');
+const payMethod = z.enum(['CASH', 'ESEWA', 'KHALTI', 'QR', 'BANK', 'MANUAL']).default('CASH');
 const payNote = z.string().trim().max(200).default('');
 export const groupBillBody = z.object({
   name: shortText(100), amount: nonNegativeMoney, payerId: uuid, repeat: z.enum(['NEVER', 'WEEKLY', 'MONTHLY']).default('NEVER'),
@@ -72,6 +72,7 @@ export const splitDrawBody = z.discriminatedUnion('kind', [
 ]);
 export const splitDrawParams = z.object({ id: uuid, drawId: uuid });
 export const groupPaymentBody = z.object({ from: uuid, to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
+export const splitBillPaidBody = z.object({ method: payMethod });
 export const groupClaimBody = z.object({ to: uuid, amount: positiveMoney, method: payMethod, note: payNote });
 export const groupClaimParams = z.object({ groupId: uuid, id: uuid, decision: z.enum(['confirm', 'reject', 'cancel']) });
 export const groupItemParams = z.object({ groupId: uuid, id: uuid });

@@ -47,35 +47,118 @@ test('a group shows one balance, its bills and money received', async ({ page })
   expect(state.sent).toEqual([{ method: 'POST', url: '/groups/g-1/payments', body: { from: 'p-2', to: 'host-1', amount: 120.5, method: 'BANK', note: '' } }]);
 });
 
-test('paying shows the friend’s QR, says it was paid, and can be taken back', async ({ page }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const debt = debtToAsha({ payTo: { method: 'ESEWA', accountName: 'Asha Rai', accountId: '9800000000', qrText: '{"eSewa_id":"9800000000","name":"Asha Rai"}' } });
-  const state = await openGroup(page, groupBalance({ debts: [debt] }));
+/** The wallets' sites are not ours to load in a test. */
+const walletSites = (page) => page.context().route(/esewa\.com\.np|khalti\.com/, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Wallet</title>' }));
+
+for (const [wallet, site] of [['eSewa', 'https://esewa.com.np/'], ['Khalti', 'https://web.khalti.com/']]) {
+  test(`${wallet} opens in a new tab, and “I've paid” settles it at once`, async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await walletSites(page);
+    const debt = debtToAsha({ payTo: { method: 'ESEWA', accountName: 'Asha Rai', accountId: '9800000000', qrText: '{"eSewa_id":"9800000000","name":"Asha Rai"}' } });
+    const state = await openGroup(page, groupBalance({ debts: [debt] }));
+    await page.getByRole('button', { name: 'Pay now' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Pay Asha' });
+    await expect(dialog.getByRole('button', { name: /I've paid/ })).toHaveCount(0);
+    await readable(page);
+    const [tab] = await Promise.all([page.waitForEvent('popup'), dialog.getByRole('link', { name: wallet }).click()]);
+    await expect(tab).toHaveURL(site);
+    expect(await tab.evaluate(() => window.opener)).toBeNull();
+    await tab.close();
+
+    // BaadFaad is still open where it was, with what the wallet needs.
+    await expect(page).toHaveURL(/\/group\/g-1\/settlement/);
+    await expect(dialog.getByRole('img', { name: 'eSewa QR code of Asha Rai' })).toBeVisible();
+    await expect(dialog.getByText('9800000000')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Copy Amount' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('300');
+    await readable(page);
+    expect(state.sent).toEqual([]);
+
+    state.balance = groupBalance({ debts: [], totals: { spent: 600, paid: 300, left: 0 } });
+    await dialog.getByRole('button', { name: /^I've paid / }).click();
+    await expect(page.getByRole('heading', { name: 'Everyone has paid' })).toBeVisible();
+    expect(state.sent).toEqual([{ method: 'POST', url: '/groups/g-1/payments', body: { from: 'host-1', to: 'p-2', amount: 300, method: wallet.toUpperCase() } }]);
+  });
+}
+
+test('part of a debt can be paid by QR, but never more than is owed', async ({ page }) => {
+  const state = await openGroup(page, groupBalance({ debts: [debtToAsha()] }));
   await page.getByRole('button', { name: 'Pay now' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pay Asha' });
-  await expect(dialog.getByRole('img', { name: 'eSewa QR code of Asha Rai' })).toBeVisible();
-  await expect(dialog.getByText('9800000000')).toBeVisible();
-  await expect(dialog.getByRole('link', { name: 'Save this QR' })).toHaveAttribute('download', 'eSewa-QR.png');
+  await page.getByRole('button', { name: /Scan a QR code/ }).click();
+  await expect(page.getByText('Asha has not added a QR yet. Ask to see theirs, or ask for their number.')).toBeVisible();
+  await page.getByRole('button', { name: 'I paid only part of it' }).click();
+  await page.getByLabel('Money you paid').fill('301');
+  await page.getByRole('button', { name: /^I've paid / }).click();
+  await expect(page.getByText('Only रु\u00a0300 is left to pay')).toBeVisible();
+  expect(state.sent).toEqual([]);
+  await page.getByLabel('Money you paid').fill('120.50');
   await readable(page);
-  // Only the number, so a wallet app accepts it.
-  await dialog.getByRole('button', { name: 'Copy Amount' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('300');
-  state.balance = groupBalance({ debts: [{ ...debt, claim: claim() }] });
-  await dialog.getByRole('button', { name: /^I paid / }).click();
-  await expect(page.getByText('You said you paid रु\u00a0300. Waiting for Asha to say it arrived.')).toBeVisible();
-  expect(state.sent[0]).toMatchObject({ url: '/groups/g-1/claims', body: { to: 'p-2', amount: 300, method: 'ESEWA' } });
-  await readable(page);
-  state.balance = groupBalance({ debts: [{ ...debt, claim: claim({ status: 'REJECTED' }) }] });
-  await page.getByRole('button', { name: 'I did not pay yet' }).click();
-  await expect(page.getByText('Asha says your रु\u00a0300 has not arrived. Please check together.')).toBeVisible();
-  expect(state.sent[1].url).toBe('/groups/g-1/claims/claim-1/cancel');
+  await page.getByRole('button', { name: /^I've paid / }).click();
+  await expect(page.getByText('Payment saved')).toBeVisible();
+  expect(state.sent[0].body).toEqual({ from: 'host-1', to: 'p-2', amount: 120.5, method: 'QR' });
 });
 
-test('a friend without a QR is explained', async ({ page }) => {
-  await openGroup(page, groupBalance({ debts: [debtToAsha()] }));
-  await page.getByRole('button', { name: 'Pay now' }).click();
-  await expect(page.getByText('Asha has not added a QR yet. Ask for one, or pay in cash.')).toBeVisible();
-  await expect(page.getByText('Pay through BaadFaad with eSewa or Khalti')).toHaveCount(0);
+test('an “I paid” from before this change can still be taken back', async ({ page }) => {
+  const debt = debtToAsha({ claim: claim() });
+  const state = await openGroup(page, groupBalance({ debts: [debt] }));
+  await expect(page.getByText('You said you paid रु\u00a0300. Waiting for Asha to say it arrived.')).toBeVisible();
+  state.balance = groupBalance({ debts: [debtToAsha()] });
+  await page.getByRole('button', { name: 'I did not pay yet' }).click();
+  await expect(page.getByRole('button', { name: 'Pay now' })).toBeVisible();
+  expect(state.sent[0].url).toBe('/groups/g-1/claims/claim-1/cancel');
+});
+
+/** A bill of 600 without a group, shared by you and Asha. */
+const looseBill = (change) => ({
+  _id: 'split-l', id: 'split-l', name: 'Momo house', createdBy: 'p-2', status: 'calculated', splitType: 'equal', totalAmount: 600, groupId: null, draw: null, shopPayment: null, settlementPayments: [], settlement: [],
+  breakdown: [
+    { _id: 'row-1', id: 'row-1', user: { _id: 'host-1', name: 'Host' }, name: 'Host', amount: 300, shareAmount: 300, paidAmount: 0, netBalance: -300, reimbursementRemaining: 300, paymentStatus: 'unpaid' },
+    { _id: 'row-2', id: 'row-2', user: { _id: 'p-2', name: 'Asha Rai' }, name: 'Asha Rai', amount: 300, shareAmount: 300, paidAmount: 600, netBalance: 300, paymentStatus: 'creditor' },
+  ], ...change,
+});
+
+test('someone who did not make the bill can pay the restaurant from it', async ({ page }) => {
+  await signIn(page); await walletSites(page);
+  let split = looseBill(); let sent = null;
+  await page.route('**/api/splits/split-l', (route) => route.fulfill(json({ split })));
+  await page.route('**/api/splits/split-l/bill-paid', (route) => {
+    sent = route.request().postDataJSON();
+    split = looseBill({ shopPayment: { method: 'KHALTI', paidByName: 'Host', paidAt: '2025-04-14T06:00:00.000Z' } });
+    return route.fulfill(json({ split }));
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/split/breakdown?splitId=split-l&type=session');
+  await page.getByRole('button', { name: 'Pay the restaurant' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pay the restaurant' });
+  await readable(page);
+  const [tab] = await Promise.all([page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Khalti' }).click()]);
+  await expect(tab).toHaveURL('https://web.khalti.com/');
+  await tab.close();
+  await expect(dialog.getByRole('button', { name: 'I paid only part of it' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: /^I've paid / }).click();
+  await expect(page.getByText('Host paid the restaurant (Khalti).')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay the restaurant' })).toHaveCount(0);
+  expect(sent).toEqual({ method: 'KHALTI' });
+  await readable(page);
+});
+
+test('a bill without a group is paid back the same way', async ({ page }) => {
+  await signIn(page); await walletSites(page);
+  let split = looseBill({ settlement: [{ fromParticipantId: 'row-1', toParticipantId: 'row-2', fromName: 'Host', toName: 'Asha Rai', remainingAmount: 300, paidAmount: 0, status: 'UNPAID' }] });
+  let sent = null;
+  await page.route('**/api/splits/split-l', (route) => route.fulfill(json({ split })));
+  await page.route('**/api/splits/split-l/settlement-payments', (route) => {
+    sent = route.request().postDataJSON();
+    split = looseBill({ breakdown: looseBill().breakdown.map((row) => ({ ...row, reimbursementRemaining: 0 })) });
+    return route.fulfill(json({ success: true }, 201));
+  });
+  await page.goto('/split/calculated?splitId=split-l&type=session');
+  await page.getByRole('button', { name: 'Pay Asha' }).click();
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'eSewa' }).click()]);
+  await tab.close();
+  await page.getByRole('button', { name: /^I've paid / }).click();
+  await expect(page.getByRole('heading', { name: 'You are all done' })).toBeVisible();
+  expect(sent).toEqual({ fromParticipantId: 'row-1', toParticipantId: 'row-2', amount: 300, method: 'ESEWA' });
 });
 
 test('a guest without an account can pay, but has no list of groups', async ({ page }) => {

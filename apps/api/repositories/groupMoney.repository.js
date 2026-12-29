@@ -144,12 +144,16 @@ export async function getGroupBalance(groupId, userId) {
   };
 }
 
+/**
+ * Write down a repayment. The person who owes may record their own ("I've paid"):
+ * wallets are opened outside BaadFaad, so their word settles it and nobody has to approve.
+ */
 export async function recordGroupPayment({ groupId, actorId, from, to, amount, method, note = '' }) {
   return getPrisma().$transaction(async (tx) => {
     const group = await memberGroup(tx, groupId, actorId);
     const splits = await lockedSplits(tx, groupId);
     const people = peopleOf(group, splits);
-    if (!mayRecord(group, people, actorId, from, to)) throw new AppError(403, 'Only the person who got the money can say it arrived', 'FORBIDDEN');
+    if (actorId !== from && !mayRecord(group, people, actorId, from, to)) throw new AppError(403, 'Only the two people in this payment can record it', 'FORBIDDEN');
     const debt = findDebt(splits, from, to);
     if (!debt) throw new AppError(409, 'Nothing is left to pay here', 'ALREADY_SETTLED');
     const changed = await applyRepayment(tx, { groupId, splits, debt, amountPaisa: toPaisa(amount), method, note, actorId, people });

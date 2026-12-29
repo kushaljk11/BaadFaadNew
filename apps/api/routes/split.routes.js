@@ -13,6 +13,7 @@
  *  PUT    /:id/participant/:participantIndex  - Mark a participant's payment status
  *  POST   /:id/draws                         - Shuffle the shares or pick a lucky payer (changes nothing yet)
  *  POST   /:id/draws/:drawId/confirm         - Use that draw for this bill
+ *  POST   /:id/bill-paid                     - Say you paid the restaurant for everyone
  *  POST   /:id/finalize                      - Finalize split calculations (auth required)
  *  DELETE /:id                               - Delete a split (auth required)
  *
@@ -24,7 +25,7 @@ import {
   getAllSplits,
   getSplitById,
   updateSplit,
-  updateContributions, updatePersonEmail,
+  updateContributions, updatePersonEmail, markBillPaid,
   updateParticipantPayment,
   finalizeSplit,
   ensureSplitHasGroupMembers,
@@ -34,7 +35,7 @@ import {
 } from '../controllers/split.controller.js';
 import { protect } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { contributionsBody, idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitDrawBody, splitDrawParams, splitUpdateBody, splitPersonParams, splitPersonEmailBody } from '../validation/schemas.js';
+import { contributionsBody, splitBillPaidBody, idParams, paginationQuery, participantIndexParams, participantPaymentBody, splitCreateBody, splitDrawBody, splitDrawParams, splitUpdateBody, splitPersonParams, splitPersonEmailBody } from '../validation/schemas.js';
 
 import {
   createSettlementPayment,
@@ -49,6 +50,7 @@ router.get('/:id', validate({ params: idParams }), getSplitById);
 router.put('/:id', validate({ params: idParams, body: splitUpdateBody }), updateSplit);
 router.put('/:id/people/:splitParticipantId/email', protect, validate({ params: splitPersonParams, body: splitPersonEmailBody }), updatePersonEmail);
 router.put('/:id/contributions', protect, validate({ params: idParams, body: contributionsBody }), updateContributions);
+router.post('/:id/bill-paid', protect, validate({ params: idParams, body: splitBillPaidBody }), markBillPaid);
 router.post('/:id/settlement-payments', protect, validate({ params: idParams }), createSettlementPayment);
 router.get('/:id/settlement-payments', protect, validate({ params: idParams }), getSettlementPayments);
 router.put('/:id/participant/:participantIndex', validate({ params: participantIndexParams, body: participantPaymentBody }), updateParticipantPayment);

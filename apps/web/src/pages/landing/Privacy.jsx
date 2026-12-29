@@ -33,7 +33,7 @@ const sections = [
       "Google, to sign you in and to send our emails, such as a copy of a payment reminder. You can turn those copies off in your reminder settings.",
       "Google Gemini, to read the photo when you scan a bill. We send the photo there and do not store it ourselves. Leave out photos that show private things.",
       "The company behind your browser (such as Google, Apple, Microsoft or Mozilla), to deliver notifications if you turn them on. The text is locked so that only your device can read it.",
-      "eSewa or Khalti, only if you choose to pay through them inside BaadFaad.",
+      "eSewa or Khalti open in their own tab when you choose to pay with them. We tell them nothing, and they tell us nothing.",
       "Vercel, to run this website and keep its database.",
     ],
   },

@@ -26,6 +26,7 @@ function sentence({ type, actorName, data }) {
     case "bill_changed": return t("{0} changed {1} from {2} to {3}", [who, bill, formatNPR(data.from), sum]);
     case "shares_changed": return t("{0} changed who pays what in {1}", [who, bill]);
     case "payer_changed": return t("{0} set who paid {1}: {2}", [who, bill, (data.payers || []).join(", ")]);
+    case "bill_paid": return t("{0} paid the restaurant for {1}, {2} ({3})", [who, bill, sum, methodName(data.method)]);
     case "bill_finished": return t("{0} finished {1}", [who, bill]);
     case "bill_deleted": return t("{0} deleted {1}, {2}", [who, bill, sum]);
     case "payment": return t("{0} paid {1} {2} ({3}). Saved by {4}", [strong(data.from), strong(data.to), sum, methodName(data.method), actorName || t("Someone")]);

@@ -24,9 +24,10 @@ const subjects = [
     ["Who can see my bills?", <>Only the people who share them with you. In a group, everyone sees all of that group&apos;s bills and payments. More on the <Link to="/privacy" className={link}>privacy page</Link>.</>],
   ] },
   { name: "Money", questions: [
-    ["How do I pay a friend?", "Open the bill or the group and tap “Pay now”. If your friend added their eSewa, Khalti or bank details, you see them there. Cash is fine too."],
+    ["How do I pay a friend?", "Tap “Pay now” and choose eSewa, Khalti or a QR code. The wallet opens in a new tab. Pay there, come back and tap “I've paid”. Cash is fine too."],
     ["How do friends know where to pay me?", "Open the menu, tap “How friends pay me”, and add your number or your QR code. Only a friend who owes you money sees it."],
-    ["When does a payment count?", "When the person who got the money, or the person who runs the group, says it arrived."],
+    ["Can I pay the restaurant too?", "Yes. Open the bill and tap “Pay the restaurant”. Your friends then owe you their share. The restaurant does not need BaadFaad."],
+    ["When does a payment count?", "As soon as you tap “I've paid”. No screenshot or reference number is needed. BaadFaad takes your word for it and does not check with the wallet."],
     ["Does BaadFaad hold my money?", "No. When you pay a friend, the money goes straight to them. BaadFaad only notes it down."],
     ["A friend forgot to pay. What now?", "Open the group and choose to remind them. You can send a kind message in WhatsApp or Viber, or by email."],
   ] },

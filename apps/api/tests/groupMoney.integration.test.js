@@ -9,7 +9,7 @@ import {
 } from '../repositories/groupMoney.repository.js';
 import { reserveNudge } from '../repositories/nudge.repository.js';
 import { savePaymentProfile } from '../repositories/paymentProfile.repository.js';
-import { deleteOwnedSplit, findSplitForUser, listSplitsForUser, updateOwnedSplit } from '../repositories/split.repository.js';
+import { deleteOwnedSplit, findSplitForUser, listSplitsForUser, recordShopPayment, updateOwnedSplit } from '../repositories/split.repository.js';
 import { nepalToday } from '../utils/nepalDate.js';
 
 const opts = { skip: process.env.RUN_DB_TESTS === '1' ? false : 'set RUN_DB_TESTS=1 to run PostgreSQL integration tests' };
@@ -58,7 +58,6 @@ test('several bills make one balance, and one repayment settles them all', opts,
   await assert.rejects(getGroupBalance(groupId, outsider), status(404));
 
   const pay = { groupId, from: bikash, to: asha, method: 'CASH' };
-  await assert.rejects(recordGroupPayment({ ...pay, actorId: bikash, amount: 700 }), status(403));
   await assert.rejects(recordGroupPayment({ ...pay, actorId: chandra, amount: 700 }), status(403));
   await assert.rejects(recordGroupPayment({ ...pay, actorId: outsider, amount: 700 }), status(404));
   await assert.rejects(recordGroupPayment({ ...pay, actorId: asha, amount: 700.01 }), status(409));
@@ -72,6 +71,37 @@ test('several bills make one balance, and one repayment settles them all', opts,
   assert.deepEqual(done.totals, { spent: 3600, paid: 700, left: 1000 });
   const split = await findSplitForUser(taxi.id, asha);
   assert.equal(split.isFullySettled, true);
+});
+
+test('the person who owes records their own payment and the balance changes at once', opts, async () => {
+  const groupId = await trip();
+  await addGroupBill({ groupId, actorId: asha, name: 'Momo', amount: 900, people: same([asha, bikash, chandra]), payerId: asha });
+  await createPaymentClaim({ groupId, actorId: bikash, to: asha, amount: 300, method: 'ESEWA' });
+  const pay = { groupId, actorId: bikash, from: bikash, to: asha, amount: 300, method: 'QR' };
+  const results = await Promise.allSettled([1, 2, 3].map(() => recordGroupPayment(pay)));
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  const balance = await getGroupBalance(groupId, asha);
+  assert.deepEqual(balance.debts.map((d) => [d.fromName, d.amount]), [['Chandra', 300]]);
+  assert.deepEqual(balance.payments.map((p) => [p.amount, p.method]), [[300, 'QR']]);
+  // The older "I paid" is not left waiting to be counted again.
+  assert.ok(!(await listClaimsToAnswer(asha)).some((claim) => claim.groupId === groupId));
+});
+
+test('anyone on a bill can pay the restaurant, once, and the others then owe them', opts, async () => {
+  const groupId = await trip();
+  const split = await addGroupBill({ groupId, actorId: asha, name: 'Thakali', amount: 900, people: same([asha, bikash]), payerId: asha });
+  const id = split._id;
+  await assert.rejects(recordShopPayment({ id, actorId: chandra, method: 'ESEWA' }), status(404));
+  await assert.rejects(recordShopPayment({ id, actorId: outsider, method: 'ESEWA' }), status(404));
+  const paid = await recordShopPayment({ id, actorId: bikash, method: 'KHALTI' });
+  assert.equal(paid.shopPayment.method, 'KHALTI');
+  assert.equal(paid.shopPayment.paidByName, 'Bikash');
+  assert.deepEqual(await debtsOf(groupId), [['Asha', 'Bikash', 450]]);
+  await assert.rejects(recordShopPayment({ id, actorId: asha, method: 'ESEWA' }), status(409));
+
+  const other = await addGroupBill({ groupId, actorId: asha, name: 'Tea', amount: 100, people: same([asha, chandra]), payerId: asha });
+  await recordGroupPayment({ groupId, actorId: chandra, from: chandra, to: asha, amount: 50, method: 'CASH' });
+  await assert.rejects(recordShopPayment({ id: other._id, actorId: chandra, method: 'ESEWA' }), status(409));
 });
 
 test('two confirmations at once record the money once', opts, async () => {

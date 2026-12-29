@@ -192,6 +192,7 @@ export function toSplitDto(split) {
           amountPaisa: p.paidAmountPaisa.toString(),
         })),
     settlement: enrichedSettlement.transfers,
+    shopPayment: shopPayment(split),
     isFullySettled: enrichedSettlement.isFullySettled,
     settlementError,
     summary: {
@@ -641,7 +642,7 @@ export async function updateSplitParticipantStatus({ splitId, index, actorId, am
 }
 
 /** Write down who paid at the shop, inside an open transaction. Returns null when the bill is not theirs. */
-async function saveContributions(tx, { id, ownerId, contributions }) {
+async function saveContributions(tx, { id, ownerId, contributions, paid = {} }) {
     await lockSplit(tx, id);
     const split = await tx.split.findFirst({
       where: { id, createdBy: ownerId },
@@ -692,6 +693,7 @@ async function saveContributions(tx, { id, ownerId, contributions }) {
           participantId: c.participantId,
           amount: c.amount,
           amountPaisa: c.amountPaisa.toString(),
+          ...paid,
         })),
         settlement: settlementResult.transfers.map((t) => ({
           ...t,
@@ -713,6 +715,34 @@ export async function updateSplitContributions({ id, ownerId, contributions }) {
     if (totalPaisa > 0n) await logActivity(tx, { splitId: id, groupId: split.groupId, actorId: ownerId, type: 'payer_changed', data: { name: split.name, payers } });
     return { status: 'updated', split: await loadSplitDto(tx, id) };
   });
+}
+
+/** What someone said when they paid the restaurant, or null while nobody has. */
+const shopPayment = (split) => (Array.isArray(split.contributions) ? split.contributions : []).find((row) => row.paidAt) || null;
+
+/**
+ * "I've paid" for the restaurant's bill, by anyone sharing it. They become the
+ * one who paid at the shop, so the others now owe them. The restaurant needs no account.
+ */
+export async function recordShopPayment({ id, actorId, method }) {
+  return getPrisma().$transaction(async (tx) => {
+    await lockSplit(tx, id);
+    const split = await loadSplitDto(tx, id);
+    const me = split?.breakdown.find((row) => row.user?.id === actorId);
+    if (!me) throw new AppError(404, 'Split not found', 'SPLIT_NOT_FOUND');
+    if (split.status === 'finalized') throw FINALIZED();
+    if (split.totalAmount <= 0) throw new AppError(400, 'Add the bill amount first', 'EMPTY_BILL');
+    if (split.shopPayment) throw new AppError(409, 'This bill is already paid at the restaurant', 'BILL_ALREADY_PAID');
+    // A new payer would turn around debts that people have already paid back.
+    if (split.settlementPayments.length) throw new AppError(409, 'Someone has already paid their share back', 'REPAYMENTS_EXIST');
+    if (split.draw?.kind === 'LUCKY' && !(me.paidAmount > 0)) throw new AppError(409, 'The wheel picked someone else to pay this bill', 'DRAWN_PAYER');
+    await saveContributions(tx, {
+      id, ownerId: split.createdBy, contributions: [{ participantId: me.id, amount: split.totalAmount }],
+      paid: { method, paidAt: new Date().toISOString(), paidByName: me.name },
+    });
+    await logActivity(tx, { splitId: id, groupId: split.groupId, actorId, type: 'bill_paid', data: { name: split.name, amount: split.totalAmount, method } });
+    return loadSplitDto(tx, id);
+  }, { maxWait: 15000, timeout: 30000 });
 }
 
 export async function finalizeOwnedSplit(id, ownerId) {

@@ -1,5 +1,5 @@
 /**
- * @fileoverview "Who paid at the shop?" One tap when a single person paid;
+ * @fileoverview "Who paid at the shop?" Pay the restaurant from here, or one tap when a single person paid;
  *               typed amounts when several people did.
  * @module components/split/ContributionManager
  */
@@ -12,16 +12,43 @@ import { getContributionSummary } from "../../utills/calculationEngine";
 import LoadingButton from "../common/LoadingButton";
 import PersonToggle from "../common/PersonToggle";
 import { Face, Notice } from "../common/kit";
+import PaySteps from "./PaySteps";
+import { firstName, methodName } from "../../utills/payment";
 import { t } from "../../utills/i18n";
 
 const idOf = (p) =>
   String(p._id || p.id || p.user?._id || p.user?.id || p.participant?._id || p.participant?.id || "");
+
+/** Pay the restaurant's bill now, or see who already did. */
+function PayRestaurant({ split, me, onUpdated }) {
+  const [open, setOpen] = useState(false);
+  const paid = split.shopPayment;
+  if (paid) return <Notice tone="good" className="mb-4">{t("{0} paid the restaurant ({1}).", [<strong>{firstName(paid.paidByName)}</strong>, methodName(paid.method)])}</Notice>;
+  // After a repayment, or when the wheel chose someone else, the payer can not change this way.
+  const allowed = me && split.status !== "finalized" && !split.settlementPayments?.length && !(split.draw?.kind === "LUCKY" && !(me.paidAmount > 0));
+  if (!allowed) return null;
+  const save = async ({ method }) => {
+    const { data } = await api.post(`/splits/${split._id}/bill-paid`, { method });
+    toast.success(t("Payment saved"));
+    setOpen(false);
+    await onUpdated?.(data?.split);
+  };
+  return (
+    <div className="mb-5 border-b border-line pb-5">
+      <h2 className="text-xl">{t("Not paid yet?")}</h2>
+      <p className="mb-3 text-base text-muted">{t("Pay the whole bill now. Your friends then owe you their share.")}</p>
+      <LoadingButton fullWidth onClick={() => setOpen(true)}>{t("Pay the restaurant")}</LoadingButton>
+      {open && <PaySteps title={t("Pay the restaurant")} amount={Number(split.totalAmount)} onPaid={save} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
 
 export default function ContributionManager({
   split,
   participants = [],
   totalAmount = 0,
   isHost = false,
+  me = null,
   onUpdated,
 }) {
   const [payerMode, setPayerMode] = useState("single"); // 'single' | 'multiple'
@@ -157,6 +184,7 @@ export default function ContributionManager({
   if (!isHost) {
     return (
       <section className="card">
+        {split && <PayRestaurant split={split} me={me} onUpdated={onUpdated} />}
         <h2 className="text-xl">{t("Who paid at the shop?")}</h2>
         {payers.length === 0 ? (
           <p className="mt-1 text-base text-muted">{t("Not chosen yet.")}</p>
@@ -177,6 +205,7 @@ export default function ContributionManager({
 
   return (
     <section className="card">
+      {split && !dirty && <PayRestaurant split={split} me={me} onUpdated={onUpdated} />}
       <h2 className="text-xl">{t("Who paid at the shop?")}</h2>
       <p className="text-base text-muted">
         {payerMode === "single" ? t("Tap the person who paid the whole bill.") : t("Type how much each person paid.")}

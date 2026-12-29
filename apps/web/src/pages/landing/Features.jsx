@@ -10,7 +10,7 @@ import PublicPage, { NextPage, PageHero } from "../../components/layout/landing/
 import { useInView } from "../../utills/motion";
 
 const promises = [
-  { icon: FaHandshake, title: "Both sides agree", text: "You say “I paid”. Your friend says “it arrived”. Only then does it count." },
+  { icon: FaHandshake, title: "One tap to settle", text: "Pay in your own wallet, come back and tap “I've paid”. The balance changes for everyone." },
   { icon: FaQrcode, title: "Money goes to your friend", text: "Pay their own eSewa, Khalti or bank QR. It never waits with us." },
   { icon: FaHistory, title: "Nothing changes in secret", text: "Everyone in the group sees who added, changed or paid each bill." },
 ];
